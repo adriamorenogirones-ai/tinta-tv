@@ -303,11 +303,26 @@ function notifyAll(): void {
 }
 
 export function setActiveList(id: string): Promise<void> {
-  return switchActive(id).then(() => {
-    notify('active');
-    notify('favorites');
-    notify('recents');
-  });
+  const prev = activeId;
+  return switchActive(id).then(
+    () => {
+      notify('active');
+      notify('favorites');
+      notify('recents');
+    },
+    (e: unknown) => {
+      // Si no se pueden cargar los canales de la lista nueva, se vuelve a la anterior (estado coherente con la pantalla).
+      return switchActive(prev).then(
+        () => {
+          notify('active');
+          throw e;
+        },
+        () => {
+          throw e;
+        },
+      );
+    },
+  );
 }
 
 /** Tras importar una lista nueva: se relee la tabla de listas y pasa a ser la activa (un solo aviso coherente). */

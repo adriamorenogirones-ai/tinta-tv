@@ -66,6 +66,8 @@ export function mountListsPage(host: HTMLElement, app: AppContext): () => void {
     on: { click: () => openImportPage(app) },
   }, icon('plus', { size: 24 }), 'Añadir lista');
   const box = h('div', { class: 'lists' });
+  /** Lista que se está activando ahora mismo (null si no hay cambio en curso). */
+  let switchingTo: string | null = null;
   const actionsRow = h('div', { class: 'import-actions' }, addBtn);
   // T12: acceso a la guía EPG (solo si la página está registrada).
   if (hasPage('epg')) {
@@ -83,11 +85,13 @@ export function mountListsPage(host: HTMLElement, app: AppContext): () => void {
 
   function card(p: Playlist, active: boolean): HTMLElement {
     const busy = !!refreshing[p.id];
+    const switching = switchingTo === p.id;
     const badges = h('span', { class: 'list-badges' });
     if (active) badges.appendChild(h('span', { class: 'badge', text: 'Activa' }));
+    if (switching) badges.appendChild(h('span', { class: 'badge', text: 'Activando…' }));
     if (p.isDemo || p.kind === 'demo') badges.appendChild(h('span', { class: 'badge badge-demo', text: 'Demo' }));
     const actions = h('div', { class: 'list-actions' });
-    if (!active) actions.appendChild(btn('Usar esta lista', 'list:' + p.id + ':use', () => useList(p), 'btn-primary'));
+    if (!active && !switching) actions.appendChild(btn('Usar esta lista', 'list:' + p.id + ':use', () => useList(p), 'btn-primary'));
     actions.appendChild(btn('Renombrar', 'list:' + p.id + ':rename', () => rename(p)));
     if (active) actions.appendChild(btn('Gestionar grupos', 'list:' + p.id + ':groups', () => openGroupsManager()));
     if (canRefresh(p)) actions.appendChild(btn(busy ? 'Cancelar actualización' : 'Actualizar', 'list:' + p.id + ':refresh', () => refresh(p)));
@@ -110,7 +114,9 @@ export function mountListsPage(host: HTMLElement, app: AppContext): () => void {
     const ae = document.activeElement as HTMLElement | null;
     const key = ae && box.contains(ae) ? ae.getAttribute('data-focus-key') : null;
     const lists = getLists();
-    const activeId = getActiveId();
+    // Mientras se cargan los canales de la lista elegida (en la Fire TV puede tardar con listas grandes), ninguna se
+    // muestra como activa y la elegida dice «Activando…»; al terminar (o fallar) se redibuja con el estado real.
+    const activeId = switchingTo ? null : getActiveId();
     clear(box);
     for (let i = 0; i < lists.length; i++) box.appendChild(card(lists[i], lists[i].id === activeId));
     if (key) restoreFocusKey(key, lists);
@@ -137,9 +143,20 @@ export function mountListsPage(host: HTMLElement, app: AppContext): () => void {
   }
 
   function useList(p: Playlist): void {
+    if (switchingTo) return;
+    switchingTo = p.id;
+    render();
     setActiveList(p.id).then(
-      () => toast('Lista activa: ' + p.name, { kind: 'success', duration: 2500 }),
-      (e: unknown) => toast('No se pudo cambiar de lista: ' + (e && (e as Error).message ? (e as Error).message : 'error'), { kind: 'error' }),
+      () => {
+        switchingTo = null;
+        render();
+        toast('Lista activa: ' + p.name, { kind: 'success', duration: 2500 });
+      },
+      (e: unknown) => {
+        switchingTo = null;
+        render();
+        toast('No se pudo cambiar de lista: ' + (e && (e as Error).message ? (e as Error).message : 'error'), { kind: 'error' });
+      },
     );
   }
 

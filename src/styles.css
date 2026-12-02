@@ -2727,8 +2727,9 @@ html.mode-mobile,
   -webkit-transform: none;
   transform: none;
 }
-/* El vídeo se pinta encima del marco del contenedor: el aro va en la capa de interfaz (sobre el vídeo). */
-.player.hide-ui:focus .player-ui {
+/* El vídeo se pinta encima del marco del contenedor: el aro va en la capa de interfaz (sobre el vídeo).
+   Solo en TV (mando): en móvil el foco es programático y el marco blanco se veía en el borde de la pantalla. */
+.mode-tv .player.hide-ui:focus .player-ui {
   box-shadow: inset 0 0 0 4px var(--focus);
 }
 /* Pestañas de Añadir lista: todas alcanzables; en pantallas estrechas se desplazan y la activa queda a la vista. */

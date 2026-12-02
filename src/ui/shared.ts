@@ -344,6 +344,41 @@ export function createChannelRenderer(deps: RowDeps): VirtualRenderer<Channel> {
   };
 }
 
+/**
+ * Fila de canal para TV (columna central de tres): número, logo pequeño, nombre en una línea y estrella solo si es
+ * favorito. La estrella es un indicador (el favorito se marca desde el panel de detalle o con la tecla Menú).
+ */
+export function createTvChannelRenderer(deps: RowDeps): VirtualRenderer<Channel> {
+  return {
+    create(): HTMLElement {
+      const star = h('span', { class: 'row-fav', attrs: { 'aria-hidden': 'true' } }, icon('star', { size: 16, class: 'star-on' }));
+      return h(
+        'div',
+        { class: 'row row-channel row-tv', attrs: { role: 'button' } },
+        h('span', { class: 'row-num' }),
+        createLogo(),
+        h('div', { class: 'row-body' }, h('div', { class: 'row-title' })),
+        star,
+      );
+    },
+    update(el: HTMLElement, ch: Channel, index: number): void {
+      rowChannel.set(el, ch);
+      const num = el.firstChild as HTMLElement;
+      const n = String(index + 1);
+      if (num.textContent !== n) num.textContent = n;
+      const logo = num.nextSibling as HTMLElement;
+      updateLogo(logo, ch.name, ch.logo);
+      const title = (logo.nextSibling as HTMLElement).firstChild as HTMLElement;
+      if (title.textContent !== ch.name) title.textContent = ch.name;
+      const fav = deps.isFavorite(ch);
+      (el.lastChild as HTMLElement).classList.toggle('is-fav', fav);
+      el.classList.toggle('is-active', deps.isCurrent(ch));
+      const g = groupLabel(ch.group);
+      el.setAttribute('aria-label', n + ', ' + ch.name + ', ' + g + (fav ? ', favorito' : ''));
+    },
+  };
+}
+
 export interface GroupItem {
   /** Valor real de Channel.group ('' = sin grupo). */
   name: string;

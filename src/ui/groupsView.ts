@@ -276,12 +276,12 @@ export interface GroupToolbar {
   update(inHidden: boolean): void;
 }
 
-export function createGroupToolbar(o: { keyPrefix: string; onOpenHidden(): void; onLeaveHidden(): void }): GroupToolbar {
+export function createGroupToolbar(o: { keyPrefix: string; onOpenHidden(): void; onLeaveHidden(): void; compact?: boolean }): GroupToolbar {
   const mk = (label: string, key: string, onClick: () => void): HTMLButtonElement =>
     h('button', { class: 'btn', text: label, attrs: { type: 'button', 'data-focus-key': o.keyPrefix + '-' + key }, on: { click: onClick } });
-  const manage = mk('Gestionar grupos', 'manage', () => openGroupsManager());
+  const manage = mk(o.compact ? 'Gestionar' : 'Gestionar grupos', 'manage', () => openGroupsManager());
   const hiddenBtn = mk('Grupos ocultos', 'hidden', () => o.onOpenHidden());
-  const back = mk('Volver a Grupos', 'back', () => o.onLeaveHidden());
+  const back = mk(o.compact ? 'Volver' : 'Volver a Grupos', 'back', () => o.onLeaveHidden());
   const showAll = mk('Mostrar todos', 'showall', () => {
     showAllGroups().then(
       () => {
@@ -296,7 +296,7 @@ export function createGroupToolbar(o: { keyPrefix: string; onOpenHidden(): void;
     el,
     update(inHidden: boolean): void {
       const n = getHiddenGroups().length;
-      hiddenBtn.textContent = 'Grupos ocultos (' + n + ' · ' + channelsLabel(getHiddenChannelCount()) + ')';
+      hiddenBtn.textContent = o.compact ? 'Ocultos (' + n + ')' : 'Grupos ocultos (' + n + ' · ' + channelsLabel(getHiddenChannelCount()) + ')';
       hiddenBtn.classList.toggle('hidden', inHidden || n === 0);
       back.classList.toggle('hidden', !inHidden);
       showAll.classList.toggle('hidden', !inHidden);

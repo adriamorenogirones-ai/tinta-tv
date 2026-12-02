@@ -1,20 +1,27 @@
 /**
- * Shell de TV (y provisional de móvil mientras no exista mobile.ts): barra lateral Todos / Grupos / Favoritos /
- * Recientes / Buscar / Listas / Ajustes, estantería "Continuar viendo" y listas virtuales de canales y grupos.
+ * Shell de TV: pantalla de canales en tres columnas, sin scroll de página.
+ *   1. Categorías (Todos, Favoritos, Recientes y los grupos de la lista con su número de canales).
+ *   2. Canales de la categoría elegida (lista virtual compacta).
+ *   3. Detalle del canal enfocado (logo, nombre, grupo, en directo, ahora/después de la guía).
+ * Arriba, una cabecera fina con la marca, la lista activa, los accesos a Buscar / Listas / Ajustes y la hora.
  *
- * Mando sin ratón: Intro abre; en una fila de canal, → lleva a la estrella (Intro la marca) y ← vuelve a la fila;
- * la tecla Menú también marca/desmarca el favorito. El foco vuelve EXACTAMENTE a la misma fila (por canal, no por
- * posición) al cerrar el reproductor, y al grupo de origen al salir de un grupo.
+ * Mando: ← → cambian de columna, ↑ ↓ se mueven dentro de ella. Al enfocar una categoría (parada de ~0,2 s) la columna
+ * central se filtra sola; Intro o → en una categoría pasan a sus canales. Intro en un canal lo abre a pantalla
+ * completa. Menú marca/desmarca el favorito de un canal o abre las acciones (ocultar, borrar) de un grupo. Atrás sube de
+ * columna: canales → categorías → «Todos» → salir. El foco vuelve EXACTAMENTE a la misma fila (por canal, no por
+ * posición) al cerrar el reproductor.
  */
 import type { Channel, SortSetting } from '../types';
-import { mapKey } from '../nav';
+import { mapKey, pickNeighbor } from '../nav';
+import { getNowNext, subscribeEpg } from '../epg';
+import { formatRange, progressFraction } from '../epgLogic';
+import type { NowNext } from '../epgLogic';
 import {
   getActiveList,
   getAllChannels,
   getFavoriteChannels,
   getGroupChannels,
   getGroups,
-  getHiddenChannelCount,
   getHiddenGroups,
   getRecentChannels,
   getSort,
@@ -32,41 +39,56 @@ import { brandWordmark } from './brand';
 import type { IconName } from './dom';
 import { createLogo, updateLogo } from './logo';
 import { hasToastAction } from './toast';
-import { MOBILE_ROW_PITCH, TV_ROW_PITCH, createVirtualList } from './virtualList';
-import type { VirtualList } from './virtualList';
+import { createVirtualList } from './virtualList';
+import type { VirtualList, VirtualRenderer } from './virtualList';
 import {
   channelOfRow,
   channelsLabel,
-  createChannelRenderer,
-  createGroupRenderer,
+  createTvChannelRenderer,
   emptyState,
+  formatClock,
   formatInt,
   groupLabel,
-  groupOfRow,
   hasPage,
-  moreOfRow,
   registerKeyHook,
   registerShell,
-  starOfRow,
 } from './shared';
-import type { AppContext, GroupItem, Shell } from './shared';
+import type { AppContext, Shell } from './shared';
 import { openImportPage } from './importView';
 import { createSortBar } from './sortBar';
 import { createGroupToolbar, openGroupActions, openGroupsManager } from './groupsView';
 
-type Section = 'all' | 'groups' | 'group' | 'favorites' | 'recents' | 'search';
+type Section = 'all' | 'favorites' | 'recents' | 'group' | 'search';
 
-interface NavDef {
-  id: 'all' | 'groups' | 'favorites' | 'recents' | 'search' | 'lists' | 'settings';
+/** Entrada de la columna de categorías. */
+interface CatItem {
+  kind: 'all' | 'favorites' | 'recents' | 'group';
+  /** Valor real de Channel.group para `kind === 'group'` ('' = sin grupo). */
+  name: string;
   label: string;
-  icon: IconName;
+  count: number;
 }
 
-const SHELF_MAX = 8;
+/** Altura de paso (fila + aire para el foco) en rem: la interfaz escala con el viewport, no hay píxeles fijos. */
+const CHAN_PITCH_REM = 2.6;
+const CAT_PITCH_REM = 2.4;
 const SEARCH_DEBOUNCE = 200;
+const SELECT_DELAY = 200;
+const DETAIL_DELAY = 70;
+const CLOCK_MS = 15000;
 
 function isMenuKey(ev: KeyboardEvent): boolean {
   return ev.key === 'ContextMenu' || ev.key === 'Menu' || (ev.keyCode === 82 && ev.key !== 'r' && ev.key !== 'R');
+}
+
+function pitchFor(rem: number): number {
+  let fs = 14;
+  try {
+    fs = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 14;
+  } catch (_e) {
+    fs = 14;
+  }
+  return Math.max(24, Math.round(fs * rem));
 }
 
 export function createTvShell(app: AppContext): Shell {
@@ -76,97 +98,154 @@ export function createTvShell(app: AppContext): Shell {
   let query = '';
   let results: Channel[] = [];
   let searchTimer = 0;
+  let selectTimer = 0;
+  let detailTimer = 0;
+  let resizeTimer = 0;
   let lastAll: Channel[] = [];
-  /** U2: vista "Grupos ocultos": lista los grupos ocultos y, al abrir uno, sus canales (leídos de la base solo entonces). */
+  /** Última categoría elegida antes de abrir la búsqueda (a ella se vuelve con ←). */
+  let lastCat = 0;
+  /** Vista "Grupos ocultos": lista los grupos ocultos y, al elegir uno, sus canales (leídos de la base solo entonces). */
   let hiddenView = false;
   let hiddenChannels: Channel[] = [];
   let hiddenToken = 0;
-  const navBtns: { [id: string]: HTMLButtonElement } = {};
-  const navCounts: { [id: string]: HTMLElement } = {};
+  let detailCh: Channel | null = null;
+  let detailToken = 0;
+  let lastChanIdx = 0;
 
-  /* ---------------- DOM ---------------- */
-  const navDefs: NavDef[] = [
-    { id: 'all', label: 'Todos', icon: 'tv' },
-    { id: 'groups', label: 'Grupos', icon: 'folder' },
-    { id: 'favorites', label: 'Favoritos', icon: 'star' },
-    { id: 'recents', label: 'Recientes', icon: 'history' },
-    { id: 'search', label: 'Buscar', icon: 'search' },
-    { id: 'lists', label: 'Listas', icon: 'list' },
-  ];
-  if (hasPage('settings')) navDefs.push({ id: 'settings', label: 'Ajustes', icon: 'settings' });
-
-  const listName = h('div', { class: 'sidebar-list' });
-  const sidebar = h(
-    'nav',
-    { class: 'sidebar', attrs: { 'data-focus-zone': 'sidebar', 'aria-label': 'Secciones' } },
-    h('div', { class: 'sidebar-brand' }, brandWordmark(24)),
+  /* ---------------- cabecera ---------------- */
+  const listName = h('span', { class: 'tv-listname' });
+  const clock = h('span', { class: 'tv-clock' });
+  const headBtns: { [id: string]: HTMLButtonElement } = {};
+  const head = h(
+    'header',
+    { class: 'tv-head', attrs: { 'data-focus-zone': 'head' } },
+    h('div', { class: 'tv-brand' }, brandWordmark(18)),
     listName,
   );
-  for (let i = 0; i < navDefs.length; i++) {
-    const d = navDefs[i];
-    const count = h('span', { class: 'nav-count hidden' });
+  const headTools = h('div', { class: 'tv-headtools' });
+  const headDefs: Array<{ id: 'search' | 'lists' | 'settings'; label: string; icon: IconName }> = [{ id: 'search', label: 'Buscar', icon: 'search' }, { id: 'lists', label: 'Listas', icon: 'list' }];
+  if (hasPage('settings')) headDefs.push({ id: 'settings', label: 'Ajustes', icon: 'settings' });
+  for (let i = 0; i < headDefs.length; i++) {
+    const d = headDefs[i];
     const b = h(
       'button',
-      { class: 'nav-item', attrs: { type: 'button', 'data-focus-key': 'nav:' + d.id }, on: { click: () => onNav(d.id) } },
-      icon(d.icon, { size: 24 }),
-      h('span', { class: 'nav-label', text: d.label }),
-      count,
+      { class: 'tv-hbtn', attrs: { type: 'button', 'data-focus-key': 'head:' + d.id }, on: { click: () => onHead(d.id) } },
+      icon(d.icon, { size: 16 }),
+      h('span', { class: 'tv-hbtn-label', text: d.label }),
     );
-    navBtns[d.id] = b;
-    navCounts[d.id] = count;
-    sidebar.appendChild(b);
+    headBtns[d.id] = b;
+    headTools.appendChild(b);
   }
+  head.appendChild(headTools);
+  head.appendChild(clock);
 
+  /* ---------------- columna 1: categorías ---------------- */
+  const catEl = h('div', { class: 'tv-catlist', attrs: { 'aria-label': 'Categorías' } });
+  const catTitle = h('h2', { class: 'tv-coltitle' });
+  const groupTools = createGroupToolbar({ keyPrefix: 'tv-gt', compact: true, onOpenHidden: () => openHiddenView(), onLeaveHidden: () => leaveHiddenView() });
+  const catsCol = h('nav', { class: 'tv-cats', attrs: { 'data-focus-zone': 'cats', 'aria-label': 'Categorías' } }, catTitle, groupTools.el, catEl);
+
+  /* ---------------- columna 2: canales ---------------- */
   const title = h('h1', { class: 'tv-h1' });
   const sub = h('p', { class: 'tv-sub muted' });
   const titleBox = h('div', { class: 'tv-title' }, title, sub);
-
-  const shelfRow = h('div', { class: 'shelf-row', attrs: { role: 'list' } });
-  const shelf = h('section', { class: 'shelf hidden', attrs: { 'aria-label': 'Continuar viendo' } }, h('h2', { class: 'shelf-title', text: 'Continuar viendo' }), shelfRow);
-
   const searchInput = h('input', {
     class: 'input',
     attrs: { type: 'text', placeholder: 'Buscar por nombre o grupo…', 'aria-label': 'Buscar canales', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', 'data-focus-key': 'search-input' },
   });
   const searchBox = h('div', { class: 'tv-search hidden' }, searchInput);
   const sortBar = createSortBar({ get: getSort, set: (m: SortSetting) => setSort(m), keyPrefix: 'tv-sort' });
-
   const chEl = h('div', { class: 'tv-list hidden', attrs: { 'aria-label': 'Canales' } });
-  const grpEl = h('div', { class: 'tv-list hidden', attrs: { 'aria-label': 'Grupos' } });
   const emptyHost = h('div', { class: 'tv-empty hidden' });
-  const groupTools = createGroupToolbar({ keyPrefix: 'tv-gt', onOpenHidden: () => openHiddenView(), onLeaveHidden: () => leaveHiddenView() });
-  const stage = h('div', { class: 'tv-stage' }, chEl, grpEl, emptyHost);
-  const hint = h('div', { class: 'tv-hint muted' });
-  const main = h('main', { class: 'tv-main', attrs: { 'data-focus-zone': 'main' } }, titleBox, shelf, searchBox, sortBar.el, groupTools.el, stage, hint);
-  const el = h('div', { class: 'tv-layout' }, sidebar, main);
+  const stage = h('div', { class: 'tv-stage' }, chEl, emptyHost);
+  const chansCol = h('main', { class: 'tv-chans', attrs: { 'data-focus-zone': 'chans' } }, titleBox, searchBox, sortBar.el, stage);
 
-  const pitch = app.mode() === 'tv' ? TV_ROW_PITCH : MOBILE_ROW_PITCH;
+  /* ---------------- columna 3: detalle ---------------- */
+  const dLogo = createLogo('tv-d-logo');
+  const dName = h('h2', { class: 'tv-d-name' });
+  const dGroup = h('p', { class: 'tv-d-group' });
+  const dLive = h('span', { class: 'badge-live' }, h('span', { class: 'dot' }), 'En directo');
+  const dNowTitle = h('div', { class: 'tv-d-ptitle' });
+  const dNowTime = h('div', { class: 'tv-d-ptime muted' });
+  const dBar = h('div', { class: 'tv-d-bar' });
+  const dBarFill = h('div', { class: 'tv-d-barfill' });
+  dBar.appendChild(dBarFill);
+  const dNextTitle = h('div', { class: 'tv-d-ptitle' });
+  const dNextTime = h('div', { class: 'tv-d-ptime muted' });
+  const dNow = h('div', { class: 'tv-d-prog' }, h('div', { class: 'tv-d-k', text: 'Ahora' }), dNowTitle, dNowTime, dBar);
+  const dNext = h('div', { class: 'tv-d-prog' }, h('div', { class: 'tv-d-k', text: 'Después' }), dNextTitle, dNextTime);
+  const dEpg = h('div', { class: 'tv-d-epg hidden' }, dNow, dNext);
+  const favStarOff = icon('starOutline', { size: 16, class: 'fav-off' });
+  const favStarOn = icon('star', { size: 16, class: 'fav-on-ic' });
+  const favLabel = h('span', { text: 'Añadir a favoritos' });
+  const favBtn = h(
+    'button',
+    { class: 'btn tv-d-fav', attrs: { type: 'button', 'data-focus-key': 'tv-d-fav' }, on: { click: () => (detailCh ? toggleFavorite(detailCh) : undefined) } },
+    favStarOff,
+    favStarOn,
+    favLabel,
+  );
+  const dHint = h('p', { class: 'tv-d-hint muted', text: 'Pulsa OK para ver el canal a pantalla completa.' });
+  const dBody = h(
+    'div',
+    { class: 'tv-d-body hidden' },
+    h('div', { class: 'tv-d-top' }, dLogo, h('div', { class: 'tv-d-id' }, dName, dGroup, dLive)),
+    dEpg,
+    dHint,
+    favBtn,
+  );
+  const dEmpty = h('p', { class: 'tv-d-empty muted', text: 'Elige un canal para ver sus detalles.' });
+  const detailCol = h('aside', { class: 'tv-detail', attrs: { 'data-focus-zone': 'detail', 'aria-label': 'Detalle del canal' } }, dBody, dEmpty);
+
+  const foot = h('footer', { class: 'tv-foot muted', attrs: { role: 'note' } });
+  const cols = h('div', { class: 'tv-cols' }, catsCol, chansCol, detailCol);
+  const el = h('div', { class: 'tv-layout' }, head, cols, foot);
+
+  /* ---------------- listas virtuales ---------------- */
+  const catRenderer: VirtualRenderer<CatItem> = {
+    create(): HTMLElement {
+      return h(
+        'div',
+        { class: 'row row-cat', attrs: { role: 'button' } },
+        h('span', { class: 'row-cat-icon' }, icon('tv', { size: 16, class: 'ci ci-all' }), icon('star', { size: 16, class: 'ci ci-favorites' }), icon('history', { size: 16, class: 'ci ci-recents' }), icon('folder', { size: 16, class: 'ci ci-group' })),
+        h('div', { class: 'row-body' }, h('div', { class: 'row-title' })),
+        h('span', { class: 'row-count' }),
+      );
+    },
+    update(row: HTMLElement, c: CatItem): void {
+      row.setAttribute('data-kind', c.kind);
+      const t = (row.firstChild as HTMLElement).nextSibling as HTMLElement;
+      const label = t.firstChild as HTMLElement;
+      if (label.textContent !== c.label) label.textContent = c.label;
+      const n = formatInt(c.count);
+      const cnt = row.lastChild as HTMLElement;
+      if (cnt.textContent !== n) cnt.textContent = n;
+      row.classList.toggle('is-active', isSelected(c));
+      row.setAttribute('aria-label', c.label + ', ' + channelsLabel(c.count));
+    },
+  };
+  const catVl: VirtualList<CatItem> = createVirtualList<CatItem>(catEl, {
+    rowHeight: pitchFor(CAT_PITCH_REM),
+    renderer: catRenderer,
+    onActivate: (_i, c) => {
+      applyCat(c);
+      enterChannels();
+    },
+  });
   const chVl: VirtualList<Channel> = createVirtualList<Channel>(chEl, {
-    rowHeight: pitch,
-    renderer: createChannelRenderer({ isFavorite, isCurrent: isCurrentChannel }),
-    onActivate: (_i, ch, ev) => {
-      const t = ev.target as HTMLElement | null;
-      if (t && t.closest && t.closest('.row-fav')) {
-        toggleFavorite(ch);
-        return;
-      }
-      play(ch, currentList(), focusChannel);
-    },
-  });
-  const grpVl: VirtualList<GroupItem> = createVirtualList<GroupItem>(grpEl, {
-    rowHeight: pitch,
-    renderer: createGroupRenderer(),
-    onActivate: (_i, g, ev) => {
-      const t = ev.target as HTMLElement | null;
-      if (t && t.closest && t.closest('.row-more')) {
-        openActions(g);
-        return;
-      }
-      openGroup(g.name, true);
-    },
+    rowHeight: pitchFor(CHAN_PITCH_REM),
+    renderer: createTvChannelRenderer({ isFavorite, isCurrent: isCurrentChannel }),
+    onActivate: (_i, ch) => play(ch, currentList(), focusChannel),
   });
 
-  /* ---------------- datos de la sección ---------------- */
+  function applyPitch(): void {
+    catVl.setRowHeight(pitchFor(CAT_PITCH_REM));
+    chVl.setRowHeight(pitchFor(CHAN_PITCH_REM));
+    catVl.refresh();
+    chVl.refresh();
+  }
+
+  /* ---------------- datos ---------------- */
   function currentList(): Channel[] {
     switch (section) {
       case 'group':
@@ -182,6 +261,30 @@ export function createTvShell(app: AppContext): Shell {
     }
   }
 
+  function buildCats(): CatItem[] {
+    const out: CatItem[] = [];
+    if (!hiddenView) {
+      out.push({ kind: 'all', name: '', label: 'Todos', count: getAllChannels().length });
+      out.push({ kind: 'favorites', name: '', label: 'Favoritos', count: getFavoriteChannels().length });
+      out.push({ kind: 'recents', name: '', label: 'Recientes', count: getRecentChannels().length });
+    }
+    const gs = hiddenView ? getHiddenGroups() : getGroups();
+    for (let i = 0; i < gs.length; i++) out.push({ kind: 'group', name: gs[i].name, label: groupLabel(gs[i].name), count: gs[i].count });
+    return out;
+  }
+
+  function isSelected(c: CatItem): boolean {
+    if (section === 'search') return false;
+    if (c.kind === 'group') return section === 'group' && group === c.name;
+    return section === c.kind;
+  }
+
+  function selectedCatIndex(): number {
+    const items = catVl.getItems();
+    for (let i = 0; i < items.length; i++) if (isSelected(items[i])) return i;
+    return -1;
+  }
+
   function play(ch: Channel, list: Channel[], restore: (current: Channel) => boolean): void {
     app.openChannel(ch, list, restore);
   }
@@ -192,64 +295,66 @@ export function createTvShell(app: AppContext): Shell {
       const idx = chVl.getItems().indexOf(ch);
       if (idx >= 0 && chVl.focusIndex(idx)) return true;
     }
-    return focusShelf(ch) || focusNav();
+    return focusCats();
   }
 
-  function focusShelf(ch: Channel): boolean {
-    const cards = shelfRow.children;
-    for (let i = 0; i < cards.length; i++) {
-      if (cards[i].getAttribute('data-focus-key') === 'shelf:' + ch.url) {
-        (cards[i] as HTMLElement).focus();
-        return document.activeElement === cards[i];
-      }
-    }
-    return false;
+  /** Foco en la categoría activa (o, en la búsqueda, en la última que se eligió). */
+  function focusCats(): boolean {
+    const n = catVl.getItems().length;
+    if (n === 0) return false;
+    let i = selectedCatIndex();
+    if (i < 0) i = Math.min(lastCat, n - 1);
+    return catVl.focusIndex(Math.max(0, i));
   }
 
-  function focusNav(): boolean {
-    const id = section === 'group' ? 'groups' : section;
-    const b = navBtns[id];
-    if (b) b.focus();
-    return !!b && document.activeElement === b;
+  function focusFirstEmptyButton(): boolean {
+    const b = emptyHost.querySelector('button') as HTMLElement | null;
+    if (!b) return false;
+    b.focus();
+    return document.activeElement === b;
   }
 
-  function focusGroup(name: string): boolean {
-    const items = grpVl.getItems();
-    for (let i = 0; i < items.length; i++) if (items[i].name === name) return grpVl.focusIndex(i);
-    return false;
+  /** Pasa de las categorías a sus canales (o al botón del estado vacío). */
+  function enterChannels(): void {
+    flushSelect();
+    if (!chEl.classList.contains('hidden') && chVl.getItems().length) {
+      const i = Math.min(Math.max(0, lastChanIdx), chVl.getItems().length - 1);
+      chVl.focusIndex(i);
+    } else focusFirstEmptyButton();
+  }
+
+  function focusFirstRow(): void {
+    if (!chEl.classList.contains('hidden') && chVl.getItems().length) chVl.focusIndex(0);
+    else if (!focusFirstEmptyButton()) focusCats();
   }
 
   /* ---------------- render ---------------- */
-  function renderSidebar(): void {
+  function renderHeader(): void {
     const l = getActiveList();
     listName.textContent = l ? l.name + ' · ' + channelsLabel(getAllChannels().length) : 'Sin lista';
-    const favN = getFavoriteChannels().length;
-    const recN = getRecentChannels().length;
-    setCount('favorites', favN);
-    setCount('recents', recN);
-    const selected = section === 'group' ? 'groups' : section;
-    for (const id in navBtns) {
-      const on = id === selected;
-      navBtns[id].classList.toggle('is-active', on);
-      if (on) navBtns[id].setAttribute('aria-current', 'page');
-      else navBtns[id].removeAttribute('aria-current');
+    for (const id in headBtns) {
+      const on = id === 'search' && section === 'search';
+      headBtns[id].classList.toggle('is-active', on);
+      if (on) headBtns[id].setAttribute('aria-current', 'page');
+      else headBtns[id].removeAttribute('aria-current');
     }
   }
 
-  function setCount(id: string, n: number): void {
-    const c = navCounts[id];
-    if (!c) return;
-    c.textContent = String(n);
-    c.classList.toggle('hidden', n <= 0);
+  function renderClock(): void {
+    const t = formatClock(new Date());
+    if (clock.textContent !== t) clock.textContent = t;
+  }
+
+  function countGroups(): string {
+    const n = hiddenView ? getHiddenGroups().length : getGroups().length;
+    return n + (n === 1 ? ' grupo' : ' grupos');
   }
 
   function sectionTitle(): { t: string; s: string } {
     const total = getAllChannels().length;
     switch (section) {
-      case 'groups':
-        return hiddenView ? { t: 'Grupos ocultos', s: countGroups() + ' · ' + channelsLabel(getHiddenChannelCount()) + ' fuera de las listas y la búsqueda' } : { t: 'Grupos', s: countGroups() };
       case 'group':
-        return { t: groupLabel(group), s: (hiddenView ? 'Grupo oculto · ' : 'Grupo · ') + channelsLabel(currentList().length) };
+        return { t: group === '' && hiddenView ? 'Grupos ocultos' : groupLabel(group), s: (hiddenView ? 'Grupo oculto · ' : 'Grupo · ') + channelsLabel(currentList().length) };
       case 'favorites':
         return { t: 'Favoritos', s: channelsLabel(getFavoriteChannels().length) };
       case 'recents':
@@ -261,117 +366,149 @@ export function createTvShell(app: AppContext): Shell {
     }
   }
 
-  function countGroups(): string {
-    const n = hiddenView ? getHiddenGroups().length : getGroups().length;
-    return n + (n === 1 ? ' grupo' : ' grupos');
-  }
-
   function renderTitle(): void {
     const t = sectionTitle();
     title.textContent = t.t;
     sub.textContent = t.s;
-    let msg = '';
-    if (section === 'groups') msg = 'Intro abre el grupo · → acciones del grupo (ocultar, borrar) · Menú también';
-    else if (section === 'search') msg = 'Intro reproduce · → marca favorito ★ · Atrás sale del campo';
-    else msg = 'Intro reproduce · → marca favorito ★ (Intro en la estrella)' + (section === 'group' ? ' · Atrás vuelve a Grupos' : '');
-    hint.textContent = msg;
   }
 
-  function renderShelf(): void {
-    const rec = getRecentChannels();
-    const visible = rec.length > 0 && (section === 'all' || section === 'groups' || section === 'favorites');
-    const ae = document.activeElement as HTMLElement | null;
-    const key = ae && shelfRow.contains(ae) ? ae.getAttribute('data-focus-key') : null;
-    shelf.classList.toggle('hidden', !visible);
-    clear(shelfRow);
-    if (!visible) return;
-    const n = Math.min(SHELF_MAX, rec.length);
-    for (let i = 0; i < n; i++) {
-      const ch = rec[i];
-      const logo = createLogo();
-      updateLogo(logo, ch.name, ch.logo);
-      const card = h(
-        'button',
-        {
-          class: 'card shelf-card',
-          attrs: { type: 'button', role: 'listitem', 'data-focus-key': 'shelf:' + ch.url, 'aria-label': (i === 0 ? 'Continuar viendo ' : '') + ch.name },
-          on: { click: () => play(ch, rec, (cur) => focusShelf(cur) || focusChannel(cur)) },
-        },
-        logo,
-        h('span', { class: 'card-title', text: ch.name }),
-        h('span', { class: 'card-tag', text: i === 0 ? 'Continuar viendo' : groupLabel(ch.group) }),
-      );
-      shelfRow.appendChild(card);
-    }
-    if (key) {
-      const again = shelfRow.querySelector('[data-focus-key="' + key.replace(/"/g, '\\"') + '"]') as HTMLElement | null;
-      if (again) again.focus();
-    }
+  function renderCats(keepScroll: boolean): void {
+    catTitle.textContent = hiddenView ? 'Grupos ocultos · ' + countGroups() : 'Categorías · ' + countGroups();
+    groupTools.update(hiddenView);
+    catVl.setItems(buildCats(), { keepScroll });
+    catVl.refresh();
   }
 
   function renderBody(keepScroll: boolean): void {
     let empty: HTMLElement | null = null;
     let showCh = false;
-    let showGrp = false;
     const total = getAllChannels().length;
     const hid = getHiddenGroups().length;
-    if (section === 'groups' && hiddenView && hid > 0) {
-      showGrp = true;
-    } else if (total === 0 && hid > 0 && section !== 'favorites' && section !== 'group') {
+    if (total === 0 && hid > 0 && section !== 'favorites' && section !== 'group') {
       empty = emptyAllHidden();
     } else if (total === 0 && !(section === 'group' && hiddenView) && section !== 'favorites') {
       empty = emptyAll();
-    } else if (section === 'groups') {
-      showGrp = true;
     } else if (section === 'search' && query.trim() === '') {
       empty = emptySearch(false);
     } else if (section === 'search' && results.length === 0) {
       empty = emptySearch(true);
     } else {
       const items = currentList();
-      if (items.length === 0 && section === 'group' && hiddenView) empty = emptyState({ icon: 'folder', title: 'Cargando los canales del grupo…', actions: [{ label: 'Volver a Grupos ocultos', primary: true, autofocus: true, onClick: () => handleBackHidden() }] });
-      else if (items.length === 0) empty = section === 'favorites' ? emptyFav() : section === 'recents' ? emptyRecents() : emptyAll();
+      if (items.length === 0 && section === 'group' && hiddenView) {
+        empty = emptyState({ icon: 'folder', title: 'Cargando los canales del grupo…', actions: [{ label: 'Volver a las categorías', primary: true, onClick: () => focusCats() }] });
+      } else if (items.length === 0) empty = section === 'favorites' ? emptyFav() : section === 'recents' ? emptyRecents() : emptyAll();
       else showCh = true;
     }
     chEl.classList.toggle('hidden', !showCh);
-    grpEl.classList.toggle('hidden', !showGrp);
     emptyHost.classList.toggle('hidden', !empty);
     clear(emptyHost);
     if (empty) emptyHost.appendChild(empty);
     if (showCh) {
       chVl.setItems(currentList(), { keepScroll });
       chVl.refresh();
-    }
-    if (showGrp) {
-      const gs: GroupItem[] = (hiddenView ? getHiddenGroups() : getGroups()).map((g) => ({ name: g.name, count: g.count }));
-      grpVl.setItems(gs, { keepScroll });
-      grpVl.refresh();
+      syncDetailToList();
+    } else {
+      setDetail(null);
     }
   }
 
-  function render(keepScroll: boolean): void {
-    if (destroyed) return;
-    renderSidebar();
-    renderTitle();
-    renderShelf();
-    searchBox.classList.toggle('hidden', section !== 'search');
-    renderSort();
-    lastAll = getAllChannels();
-    groupTools.el.classList.toggle('hidden', !(section === 'groups' || (section === 'group' && hiddenView)));
-    if (section === 'groups' || section === 'group') groupTools.update(hiddenView);
-    renderBody(keepScroll);
-  }
-
-  /** El control de orden solo tiene sentido donde la lista de canales se ordena (no en Grupos ni en Recientes). */
+  /** Orden: solo donde la lista de canales se ordena (no en Recientes). */
   function renderSort(): void {
     const show = section === 'all' || section === 'group' || section === 'favorites' || (section === 'search' && query.trim() !== '');
     sortBar.el.classList.toggle('hidden', !show);
     sortBar.update();
   }
 
+  function renderCenter(keepScroll: boolean): void {
+    renderTitle();
+    searchBox.classList.toggle('hidden', section !== 'search');
+    renderSort();
+    renderBody(keepScroll);
+  }
+
+  function render(keepScroll: boolean): void {
+    if (destroyed) return;
+    renderHeader();
+    renderCats(keepScroll);
+    lastAll = getAllChannels();
+    renderCenter(keepScroll);
+  }
+
+  /* ---------------- detalle ---------------- */
+  function syncDetailToList(): void {
+    const items = chVl.getItems();
+    if (detailCh && items.indexOf(detailCh) >= 0) {
+      setDetail(detailCh);
+      return;
+    }
+    setDetail(items.length ? items[0] : null);
+  }
+
+  function paintFav(): void {
+    const fav = !!detailCh && isFavorite(detailCh);
+    favLabel.textContent = fav ? 'Quitar de favoritos' : 'Añadir a favoritos';
+    favBtn.classList.toggle('is-fav', fav);
+    favBtn.setAttribute('aria-pressed', fav ? 'true' : 'false');
+  }
+
+  function paintEpg(nn: NowNext): void {
+    const now = Date.now();
+    const has = !!(nn.now || nn.next);
+    dEpg.classList.toggle('hidden', !has);
+    dNow.classList.toggle('hidden', !nn.now);
+    dNext.classList.toggle('hidden', !nn.next);
+    if (nn.now) {
+      dNowTitle.textContent = nn.now.title;
+      dNowTime.textContent = formatRange(nn.now.start, nn.now.stop);
+      dBarFill.style.width = Math.round(progressFraction(nn.now, now) * 100) + '%';
+    }
+    if (nn.next) {
+      dNextTitle.textContent = nn.next.title;
+      dNextTime.textContent = formatRange(nn.next.start, nn.next.stop);
+    }
+  }
+
+  function setDetail(ch: Channel | null): void {
+    const same = ch === detailCh;
+    detailCh = ch;
+    dBody.classList.toggle('hidden', !ch);
+    dEmpty.classList.toggle('hidden', !!ch);
+    if (!ch) {
+      detailToken++;
+      return;
+    }
+    paintFav();
+    if (same && dName.textContent === ch.name) {
+      loadEpg(ch);
+      return;
+    }
+    updateLogo(dLogo, ch.name, ch.logo);
+    dName.textContent = ch.name;
+    dGroup.textContent = groupLabel(ch.group);
+    dEpg.classList.add('hidden');
+    loadEpg(ch);
+  }
+
+  function loadEpg(ch: Channel): void {
+    const tok = ++detailToken;
+    getNowNext(ch).then(
+      (nn) => {
+        if (destroyed || tok !== detailToken || detailCh !== ch) return;
+        paintEpg(nn);
+      },
+      () => {
+        if (!destroyed && tok === detailToken) dEpg.classList.add('hidden');
+      },
+    );
+  }
+
+  const unsubEpg = subscribeEpg(() => {
+    if (!destroyed && detailCh) loadEpg(detailCh);
+  });
+
   /* ---------------- estados vacíos (siempre con salida) ---------------- */
   function showAll(): void {
-    setSection('all');
+    applyCat({ kind: 'all', name: '', label: 'Todos', count: 0 });
     focusFirstRow();
   }
 
@@ -403,7 +540,7 @@ export function createTvShell(app: AppContext): Shell {
     return emptyState({
       icon: 'starOutline',
       title: 'Aún no tienes favoritos',
-      text: 'En un canal, pulsa → para ir a su estrella ★ y Intro para marcarla.',
+      text: 'Elige un canal, pulsa → y OK en «Añadir a favoritos» (o la tecla Menú).',
       actions: [{ label: 'Ver todos los canales', primary: true, autofocus: true, onClick: showAll }],
     });
   }
@@ -446,71 +583,79 @@ export function createTvShell(app: AppContext): Shell {
     });
   }
 
-  /* ---------------- navegación entre secciones ---------------- */
-  function setSection(s: Section): void {
-    section = s;
-    if (s !== 'group') group = '';
-    if (s !== 'groups' && s !== 'group') hiddenView = false;
-    if (s !== 'group') hiddenChannels = [];
-    render(false);
+  /* ---------------- categorías y secciones ---------------- */
+  function flushSelect(): void {
+    if (!selectTimer) return;
+    window.clearTimeout(selectTimer);
+    selectTimer = 0;
+    const i = catVl.getFocusedIndex();
+    const items = catVl.getItems();
+    if (i >= 0 && i < items.length) applyCat(items[i]);
+  }
+
+  function loadHidden(name: string): void {
+    hiddenChannels = [];
+    const tok = ++hiddenToken;
+    loadHiddenGroupChannels(name).then((list) => {
+      if (destroyed || tok !== hiddenToken || section !== 'group' || group !== name) return;
+      hiddenChannels = list;
+      renderCenter(false);
+    });
+  }
+
+  /** Elige una categoría: filtra la columna central. No mueve el foco. */
+  function applyCat(c: CatItem): void {
+    if (destroyed) return;
+    if (isSelected(c)) return;
+    lastChanIdx = 0;
+    if (c.kind === 'group') {
+      section = 'group';
+      group = c.name;
+      if (hiddenView) loadHidden(c.name);
+      else hiddenChannels = [];
+    } else {
+      section = c.kind;
+      group = '';
+      hiddenChannels = [];
+    }
+    const i = selectedCatIndex();
+    if (i >= 0) lastCat = i;
+    renderHeader();
+    catVl.invalidate();
+    renderCenter(false);
   }
 
   function openHiddenView(): void {
+    const hs = getHiddenGroups();
+    if (hs.length === 0) return;
     hiddenView = true;
-    section = 'groups';
+    section = 'all';
     group = '';
-    render(false);
-    focusFirstRow();
+    lastCat = 0;
+    renderHeader();
+    renderCats(false);
+    applyCat({ kind: 'group', name: hs[0].name, label: groupLabel(hs[0].name), count: hs[0].count });
+    catVl.focusIndex(0);
   }
 
   function leaveHiddenView(): void {
     hiddenView = false;
     hiddenChannels = [];
-    section = 'groups';
+    hiddenToken++;
+    section = 'all';
     group = '';
+    lastCat = 0;
     render(false);
-    focusFirstRow();
+    focusCats();
   }
 
-  function handleBackHidden(): void {
-    setSection('groups');
-    focusFirstRow();
-  }
-
-  function openActions(g: GroupItem): void {
-    openGroupActions(g.name, g.count, hiddenView, () => {
-      if (!destroyed) focusFirstRow();
+  function openActions(c: CatItem): void {
+    openGroupActions(c.name, c.count, hiddenView, () => {
+      if (!destroyed) focusCats();
     });
   }
 
-  function focusFirstRow(): void {
-    if (!chEl.classList.contains('hidden') && chVl.getItems().length) chVl.focusIndex(0);
-    else if (!grpEl.classList.contains('hidden') && grpVl.getItems().length) grpVl.focusIndex(0);
-    else {
-      const b = emptyHost.querySelector('button') as HTMLElement | null;
-      if (b) b.focus();
-    }
-  }
-
-  function openGroup(name: string, focusRows: boolean): void {
-    section = 'group';
-    group = name;
-    if (hiddenView) {
-      // Canales de un grupo oculto: se leen de la base ahora y se sueltan al salir de la vista.
-      hiddenChannels = [];
-      const tok = ++hiddenToken;
-      loadHiddenGroupChannels(name).then((list) => {
-        if (destroyed || tok !== hiddenToken || section !== 'group' || group !== name) return;
-        hiddenChannels = list;
-        render(false);
-        if (focusRows) chVl.focusIndex(0);
-      });
-    }
-    render(false);
-    if (focusRows && !hiddenView) chVl.focusIndex(0);
-  }
-
-  function onNav(id: NavDef['id']): void {
+  function onHead(id: 'search' | 'lists' | 'settings'): void {
     if (id === 'lists') {
       app.openPage('lists');
       return;
@@ -519,8 +664,15 @@ export function createTvShell(app: AppContext): Shell {
       app.openPage('settings');
       return;
     }
-    setSection(id);
-    if (id === 'search') searchInput.focus();
+    const i = selectedCatIndex();
+    if (i >= 0) lastCat = i;
+    section = 'search';
+    group = '';
+    hiddenChannels = [];
+    renderHeader();
+    catVl.invalidate();
+    renderCenter(false);
+    searchInput.focus();
   }
 
   function applyQuery(q: string): void {
@@ -542,76 +694,150 @@ export function createTvShell(app: AppContext): Shell {
   };
   searchInput.addEventListener('input', onSearchInput);
 
-  /* ---------------- mando: estrella en la fila ---------------- */
+  /* ---------------- foco: filtro por categoría, detalle y ayuda ---------------- */
+  function footText(target: HTMLElement | null): string {
+    if (target && catsCol.contains(target)) {
+      return '→ u OK: ver los canales · Menú: ocultar o borrar el grupo · Atrás: volver a «Todos»';
+    }
+    if (target && detailCol.contains(target)) return '← volver a los canales · OK: marcar o quitar el favorito · Atrás: categorías';
+    if (target && chansCol.contains(target)) return '← categorías · → detalle · OK: ver el canal · Menú: favorito · Atrás: categorías';
+    return '← → columnas · ↑ ↓ moverse · OK: elegir · Atrás: volver';
+  }
+
+  const onFocusIn = (ev: FocusEvent): void => {
+    if (destroyed) return;
+    const t = ev.target as HTMLElement | null;
+    if (!t) return;
+    const f = footText(t);
+    if (foot.textContent !== f) foot.textContent = f;
+    if (catEl.contains(t)) {
+      const i = catVl.indexOfNode(t);
+      const items = catVl.getItems();
+      if (i >= 0 && i < items.length && !isSelected(items[i])) {
+        window.clearTimeout(selectTimer);
+        selectTimer = window.setTimeout(() => {
+          selectTimer = 0;
+          const j = catVl.getFocusedIndex();
+          const now = catVl.getItems();
+          if (j >= 0 && j < now.length) applyCat(now[j]);
+        }, SELECT_DELAY);
+      } else if (i >= 0 && selectTimer) {
+        window.clearTimeout(selectTimer);
+        selectTimer = 0;
+      }
+    } else if (chEl.contains(t)) {
+      const i = chVl.indexOfNode(t);
+      if (i >= 0) lastChanIdx = i;
+      const ch = channelOfRow(t);
+      if (ch) {
+        window.clearTimeout(detailTimer);
+        detailTimer = window.setTimeout(() => {
+          detailTimer = 0;
+          if (!destroyed) setDetail(ch);
+        }, DETAIL_DELAY);
+      }
+    }
+  };
+  el.addEventListener('focusin', onFocusIn);
+  foot.textContent = footText(null);
+
+  /* ---------------- mando ---------------- */
+  /**
+   * ↑ ↓ dentro de una columna: nunca saltan a otra columna por geometría (en el borde se queda donde está; arriba del
+   * todo sube a la cabecera). Primero se mueve por la lista virtual; después entre los controles de la misma columna.
+   */
+  function verticalMove(col: HTMLElement, ae: HTMLElement, dir: 'up' | 'down'): void {
+    const vl = col === catsCol ? catVl : col === chansCol ? chVl : null;
+    const inList = !!vl && vl.indexOfNode(ae) >= 0;
+    if (vl && inList && vl.moveFocus(dir)) return;
+    const own = ae.getBoundingClientRect();
+    const cur = { left: own.left, top: own.top, right: own.right, bottom: own.bottom };
+    const found = col.querySelectorAll('button, input, [data-vl-item]');
+    const cands: Array<{ el: HTMLElement; rect: { left: number; top: number; right: number; bottom: number } }> = [];
+    for (let i = 0; i < found.length; i++) {
+      const c = found[i] as HTMLElement;
+      if (c === ae || c.getClientRects().length === 0) continue;
+      if (inList && vl && vl.indexOfNode(c) >= 0) continue;
+      const r = c.getBoundingClientRect();
+      cands.push({ el: c, rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } });
+    }
+    const n = pickNeighbor(cur, cands, dir);
+    if (n) n.el.focus();
+    else if (dir === 'up') headBtns[headDefs[0].id].focus();
+  }
+
   const unhook = registerKeyHook((ev) => {
     if (destroyed || app.isPlayerOpen()) return false;
     const ae = document.activeElement as HTMLElement | null;
-    if (ae && main.contains(ae) && !ae.classList.contains('row-fav') && mapKey(ev) === 'left' && !ev.shiftKey) {
-      // ← desde el contenido (en su borde izquierdo) va al ítem ACTIVO de la barra lateral, no al vecino geométrico.
-      const isInput = ae.tagName === 'INPUT';
-      const first = ae.parentElement === shelfRow ? shelfRow.firstChild === ae : !shelfRow.contains(ae);
-      const emptyFirst = emptyHost.contains(ae) ? emptyHost.querySelector('button') === ae : true;
-      if (!isInput && first && emptyFirst && focusNav()) return true;
-    }
-    if (ae && grpEl.contains(ae)) {
-      const ga = mapKey(ev);
-      if (ae.classList.contains('row-more')) {
-        if (ga === 'left') {
-          const row = ae.closest('.row-group') as HTMLElement | null;
-          if (row) row.focus();
-          return true;
-        }
-        if (ga === 'right') return true;
-        return false;
+    if (!ae || ev.shiftKey) return false;
+    const a = mapKey(ev);
+    if (a === 'up' || a === 'down') {
+      const col = catsCol.contains(ae) ? catsCol : chansCol.contains(ae) ? chansCol : detailCol.contains(ae) ? detailCol : null;
+      if (col) {
+        verticalMove(col, ae, a);
+        return true;
       }
-      const grow = ae.closest('.row-group');
-      if (grow) {
-        if (ga === 'right' && ae === grow) {
-          const more = moreOfRow(grow);
-          if (more) more.focus();
+    }
+    if (catEl.contains(ae)) {
+      if (a === 'right') {
+        const i = catVl.indexOfNode(ae);
+        const items = catVl.getItems();
+        if (i >= 0 && i < items.length) applyCat(items[i]);
+        enterChannels();
+        return true;
+      }
+      if (a === 'left') return true;
+      if (isMenuKey(ev) && !hasToastAction()) {
+        const i = catVl.indexOfNode(ae);
+        const items = catVl.getItems();
+        if (i >= 0 && i < items.length && items[i].kind === 'group') {
+          openActions(items[i]);
           return true;
-        }
-        if (isMenuKey(ev) && !hasToastAction()) {
-          const gi = groupOfRow(ae);
-          if (gi) {
-            openActions(gi);
-            return true;
-          }
         }
       }
       return false;
     }
-    if (!ae || !chEl.contains(ae)) return false;
-    const a = mapKey(ev);
-    if (ae.classList.contains('row-fav')) {
+    if (chEl.contains(ae)) {
       if (a === 'left') {
-        const row = ae.closest('.row-channel') as HTMLElement | null;
-        if (row) row.focus();
+        focusCats();
+        return true;
+      }
+      if (a === 'right') {
+        if (!dBody.classList.contains('hidden')) {
+          const row = channelOfRow(ae);
+          if (row && row !== detailCh) {
+            window.clearTimeout(detailTimer);
+            detailTimer = 0;
+            setDetail(row);
+          }
+          favBtn.focus();
+        }
+        return true;
+      }
+      if (isMenuKey(ev) && !hasToastAction()) {
+        const ch = channelOfRow(ae);
+        if (ch) {
+          toggleFavorite(ch);
+          return true;
+        }
+      }
+      return false;
+    }
+    if (ae === favBtn) {
+      if (a === 'left') {
+        if (!(detailCh && focusChannel(detailCh))) focusCats();
         return true;
       }
       if (a === 'right') return true;
-      if (a === 'up' || a === 'down') {
-        if (chVl.moveFocus(a)) {
-          const star = starOfRow(document.activeElement);
-          if (star) star.focus();
-        }
-        return true;
-      }
       return false;
     }
-    const row = ae.closest('.row-channel');
-    if (!row) return false;
-    if (a === 'right' && ae === row) {
-      const star = starOfRow(row);
-      if (star) star.focus();
+    if (emptyHost.contains(ae) && a === 'left' && emptyHost.querySelector('button') === ae) {
+      focusCats();
       return true;
     }
-    if (isMenuKey(ev) && !hasToastAction()) {
-      const ch = channelOfRow(ae);
-      if (ch) {
-        toggleFavorite(ch);
-        return true;
-      }
+    if (a === 'left' && ae.getAttribute('data-focus-key') === 'tv-sort:name') {
+      focusCats();
+      return true;
     }
     return false;
   });
@@ -620,41 +846,39 @@ export function createTvShell(app: AppContext): Shell {
   const unsub = subscribeState((ev) => {
     if (destroyed) return;
     if (ev === 'lists' && getAllChannels() === lastAll) {
-      // Renombrar, añadir o borrar OTRA lista: los canales no cambian, basta con repintar barra lateral y títulos.
-      renderSidebar();
-      renderTitle();
+      // Renombrar, añadir o borrar OTRA lista: los canales no cambian, basta con repintar la cabecera.
+      renderHeader();
     } else if (ev === 'sort') {
       if (section === 'search') results = query.trim() ? searchChannels(query) : [];
-      render(false);
+      renderCenter(false);
     } else if (ev === 'active' || ev === 'lists') {
       if (hiddenView && getHiddenGroups().length === 0) {
         hiddenView = false;
         hiddenChannels = [];
-        if (section === 'group') section = 'groups';
+        section = 'all';
         group = '';
       } else if (section === 'group' && !hiddenView && getGroupChannels(group).length === 0) {
-        section = 'groups';
+        section = 'all';
         group = '';
       } else if (section === 'group' && hiddenView && !isGroupHidden(group)) {
-        section = 'groups';
+        section = 'all';
         group = '';
+        hiddenView = getHiddenGroups().length > 0 ? hiddenView : false;
       }
       if (section === 'search') results = query.trim() ? searchChannels(query) : [];
       render(ev === 'lists');
     } else if (ev === 'favorites') {
-      renderSidebar();
+      renderHeader();
+      renderCats(true);
+      paintFav();
       if (section === 'favorites') {
         renderTitle();
-        renderShelf();
         renderBody(true);
-      } else {
-        renderShelf();
-        if (!chEl.classList.contains('hidden')) chVl.invalidate();
-      }
+      } else if (!chEl.classList.contains('hidden')) chVl.invalidate();
     } else if (ev === 'recents') {
-      renderSidebar();
-      renderShelf();
-      if (getSort() === 'recent' && section !== 'recents' && section !== 'groups') {
+      renderHeader();
+      renderCats(true);
+      if (getSort() === 'recent' && section !== 'recents') {
         // El orden "Último visto" cambia al reproducir: se rehace la lista (el reproductor la tapa).
         if (section === 'search') results = query.trim() ? searchChannels(query) : [];
         lastAll = getAllChannels();
@@ -666,51 +890,66 @@ export function createTvShell(app: AppContext): Shell {
     }
   });
 
+  const clockTimer = window.setInterval(renderClock, CLOCK_MS);
+  const onResize = (): void => {
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => {
+      resizeTimer = 0;
+      if (!destroyed) applyPitch();
+    }, 120);
+  };
+  window.addEventListener('resize', onResize);
+
+  renderClock();
   render(false);
 
   return {
     el,
     focusDefault(): boolean {
-      const first = shelfRow.firstChild as HTMLElement | null;
-      if (!shelf.classList.contains('hidden') && first) {
-        first.focus();
-        return document.activeElement === first;
-      }
       if (!chEl.classList.contains('hidden') && chVl.getItems().length) return chVl.focusIndex(0);
-      if (!grpEl.classList.contains('hidden') && grpVl.getItems().length) return grpVl.focusIndex(0);
-      const b = emptyHost.querySelector('button') as HTMLElement | null;
-      if (b) {
-        b.focus();
-        return true;
-      }
-      return focusNav();
+      if (focusFirstEmptyButton()) return true;
+      return focusCats();
     },
     handleBack(): boolean {
-      if (section === 'groups' && hiddenView) {
+      const ae = document.activeElement as HTMLElement | null;
+      const inCats = !!ae && catsCol.contains(ae);
+      if (!inCats) {
+        // Desde canales, detalle o cabecera: se sube a la columna de categorías.
+        return focusCats();
+      }
+      if (hiddenView) {
         leaveHiddenView();
         return true;
       }
-      if (section === 'group') {
-        const g = group;
-        setSection('groups');
-        if (!focusGroup(g)) focusFirstRow();
+      if (section !== 'all') {
+        window.clearTimeout(selectTimer);
+        selectTimer = 0;
+        applyCat({ kind: 'all', name: '', label: 'Todos', count: 0 });
+        focusCats();
         return true;
       }
       return false;
     },
     onShow(): void {
-      chVl.refresh();
-      grpVl.refresh();
+      applyPitch();
+      renderClock();
     },
     destroy(): void {
       destroyed = true;
       hiddenChannels = [];
       window.clearTimeout(searchTimer);
+      window.clearTimeout(selectTimer);
+      window.clearTimeout(detailTimer);
+      window.clearTimeout(resizeTimer);
+      window.clearInterval(clockTimer);
+      window.removeEventListener('resize', onResize);
       searchInput.removeEventListener('input', onSearchInput);
+      el.removeEventListener('focusin', onFocusIn);
       unsub();
+      unsubEpg();
       unhook();
+      catVl.destroy();
       chVl.destroy();
-      grpVl.destroy();
     },
   };
 }

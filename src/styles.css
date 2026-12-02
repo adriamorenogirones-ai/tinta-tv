@@ -9,7 +9,7 @@
  *   1. Variables y temas          7. Botones, inputs, formularios
  *   2. Base y tipografía          8. Lista virtual, filas, tarjetas, logos
  *   3. Scrollbars                 9. Chrome móvil (cabecera, tabs inferiores)
- *  4. Foco                       10. Chrome TV (sidebar, shelf)
+ *  4. Foco                       10. Chrome TV (3 columnas)
  *  5. Safe areas                 11. Player
  *  6. Utilidades, badges         12. Toasts y diálogos
  *                                13. Estados (vacío, error) - 14. Movimiento reducido
@@ -21,6 +21,7 @@
   --bg: #121212;
   --surface: #1C1C1C;
   --surface-2: #242322;
+  --surface-3: #34322F; /* fila enfocada en TV */
   --line: #2E2C29; /* separadores decorativos */
   --line-strong: #76716A; /* bordes de controles (>= 3:1 sobre cada superficie) */
   --text: #EDEAE4;
@@ -65,6 +66,7 @@
   --bg: #000000;
   --surface: #0A0A0A;
   --surface-2: #161616;
+  --surface-3: #2A2A2A;
   --line: #C9C3B8;
   --line-strong: #C9C3B8;
   --text: #FFFFFF;
@@ -95,11 +97,15 @@ html {
 html.font-large {
   font-size: 19px;
 }
+/* TV: la raíz escala con el ancho del viewport (el WebView de la Fire TV mide 960x540 CSS con devicePixelRatio 2).
+   Con 1.4vw el texto de cuerpo mide ~13,4 px CSS en 960 de ancho, ~18 px en 1280 y ~27 px en 1920. Todo en rem/em. */
 html.mode-tv {
-  font-size: 22px;
+  font-size: 13px;
+  font-size: 1.4vw;
 }
 html.mode-tv.font-large {
-  font-size: 26px;
+  font-size: 15px;
+  font-size: 1.62vw;
 }
 
 body {
@@ -873,85 +879,370 @@ textarea:focus,
 }
 
 /* ============================ 10. CHROME TV ============================ */
+/* Pantalla de canales en tres columnas (categorías 22 % · canales 40 % · detalle) sin scroll de página.
+   Todo en rem: la raíz de TV escala con el ancho del viewport (ver html.mode-tv), así que la maquetación es la misma
+   en 960x540, 1280x720 y 1920x1080. */
 .tv-layout {
   display: flex;
+  flex-direction: column;
   height: 100%;
-  padding: 24px 40px;
+  padding: 0.9rem 1.6rem 0.6rem;
   background: var(--bg);
+  overflow: hidden;
 }
-.sidebar {
+.tv-head {
   flex: none;
-  width: 280px;
-  margin-right: 24px;
-  padding: 8px 8px 8px 4px;
-  overflow-y: auto;
-}
-.sidebar-brand {
   display: flex;
   align-items: center;
-  padding: 0 12px 16px;
-  font-size: 1.3rem;
-  font-weight: 700;
+  min-height: 2.4rem;
+  padding: 0 0 0.6rem;
+  border-bottom: 1px solid var(--line);
 }
-.nav-item {
+.tv-brand {
+  flex: none;
+  font-size: 1.15rem;
+}
+.tv-brand .brand-mark {
+  width: 1.7rem;
+  height: 1.3rem;
+}
+.tv-listname {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 1rem 0 1.2rem;
+  color: var(--text-2);
+  font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tv-headtools {
+  flex: none;
   display: flex;
+}
+.tv-hbtn {
+  display: inline-flex;
   align-items: center;
-  width: 100%;
-  min-height: 60px;
-  margin: 0 0 6px;
-  padding: 0 16px;
+  min-height: 2rem;
+  margin: 0 0 0 0.4rem;
+  padding: 0 0.7rem;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: #EDEAE4;
   color: var(--text);
-  font-size: 1rem;
+  font: inherit;
+  font-size: 0.9rem;
   font-weight: 600;
-  text-align: left;
   cursor: pointer;
 }
-.nav-item .icon {
-  margin-right: 14px;
+.tv-hbtn .icon {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-right: 0.4rem;
 }
-.nav-item.is-active {
+.tv-hbtn.is-active {
   background: var(--surface-2);
-  color: var(--text);
-  box-shadow: inset 4px 0 0 var(--accent);
+  box-shadow: inset 0 -0.15rem 0 var(--accent);
 }
-.tv-main {
+.tv-clock {
+  flex: none;
+  min-width: 3rem;
+  margin-left: 1rem;
+  text-align: right;
+  font-size: 1.05rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.tv-cols {
   flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  padding-top: 0.7rem;
+}
+.tv-cats {
+  flex: none;
+  width: 22%;
   min-width: 0;
   display: flex;
   flex-direction: column;
+  padding-right: 0.8rem;
 }
-.tv-title {
+.tv-chans {
   flex: none;
-  padding: 0 8px 12px;
+  width: 40%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 0.8rem;
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
 }
-.shelf {
+.tv-detail {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 0 0 1.2rem;
+  overflow: hidden;
+}
+.tv-coltitle {
   flex: none;
-  padding: 4px 4px 12px;
-}
-.shelf-title {
-  margin-bottom: 8px;
+  margin-bottom: 0.4rem;
   color: var(--text-2);
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-}
-.shelf-row {
-  display: flex;
+  white-space: nowrap;
   overflow: hidden;
-  padding: 6px 4px;
+  text-overflow: ellipsis;
 }
-.shelf-row > * {
-  margin-right: 14px;
+.tv-catlist {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.tv-title {
   flex: none;
+  padding: 0 0.3rem 0.4rem;
+}
+.tv-h1 {
+  font-size: 1.15rem;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tv-sub {
+  margin-top: 0.1rem;
+  font-size: 0.75rem;
+}
+.tv-search {
+  flex: none;
+  padding: 0.25rem 0.3rem 0.5rem;
+}
+.tv-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
 }
 .tv-list {
   flex: 1 1 auto;
   min-height: 0;
+}
+.tv-empty {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-top: 1rem;
+}
+.tv-foot {
+  flex: none;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.7rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Filas de categoría y de canal (compactas). */
+.row-cat-icon {
+  flex: none;
+  display: inline-flex;
+  width: 1.1rem;
+  margin-right: 0.6rem;
+  color: var(--text-2);
+}
+.row-cat-icon .ci {
+  display: none;
+  width: 1rem;
+  height: 1rem;
+}
+.row-cat[data-kind='all'] .ci-all,
+.row-cat[data-kind='favorites'] .ci-favorites,
+.row-cat[data-kind='recents'] .ci-recents,
+.row-cat[data-kind='group'] .ci-group {
+  display: block;
+}
+.row-cat[data-kind='favorites'] .row-cat-icon {
+  color: var(--accent);
+}
+.row-count {
+  flex: none;
+  margin-left: 0.5rem;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.row-num {
+  flex: none;
+  width: 2.2rem;
+  padding-right: 0.5rem;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.row-tv .logo {
+  flex: none;
+  width: 1.7rem;
+  height: 1.7rem;
+  margin: 0 0.6rem 0 0;
+}
+.row-tv .logo-initials {
+  font-size: 0.65rem;
+}
+.row-tv .row-fav {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-left: 0.4rem;
+  padding: 0;
+  pointer-events: none;
+}
+.row-tv .row-fav .icon {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+/* Detalle del canal enfocado. */
+.tv-d-top {
+  display: flex;
+  align-items: center;
+}
+.tv-d-top .tv-d-logo {
+  flex: none;
+  width: 5.6rem;
+  height: 5.6rem;
+  margin-right: 1rem;
+}
+.tv-d-top .tv-d-logo.is-portrait {
+  width: 4.2rem;
+  height: 6.3rem;
+}
+.tv-d-top .logo-initials {
+  font-size: 1.6rem;
+}
+.tv-d-id {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.tv-d-name {
+  font-size: 1.35rem;
+  line-height: 1.2;
+  font-weight: 700;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  word-break: break-word;
+}
+.tv-d-group {
+  margin: 0.25rem 0 0.5rem;
+  color: var(--text-2);
+  font-size: 0.85rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tv-d-epg {
+  margin-top: 1.1rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.tv-d-prog + .tv-d-prog {
+  margin-top: 0.7rem;
+}
+.tv-d-k {
+  color: var(--text-2);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.tv-d-ptitle {
+  margin-top: 0.1rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tv-d-ptime {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.tv-d-bar {
+  height: 0.25rem;
+  margin-top: 0.4rem;
+  background: var(--line);
+}
+.tv-d-barfill {
+  height: 100%;
+  background: var(--accent);
+}
+.tv-d-hint {
+  margin: 1.1rem 0 0.8rem;
+  font-size: 0.85rem;
+}
+.tv-d-fav .icon {
+  width: 1rem;
+  height: 1rem;
+  margin-right: 0.5rem;
+}
+.tv-d-fav .fav-on-ic {
+  display: none;
+  color: var(--accent);
+}
+.tv-d-fav.is-fav .fav-on-ic {
+  display: inline;
+}
+.tv-d-fav.is-fav .fav-off {
+  display: none;
+}
+.tv-d-empty {
+  padding-top: 1rem;
+  font-size: 0.9rem;
+}
+
+/* Foco TV de filas y botones de la pantalla de canales: fondo claro + marco blanco fino por dentro (no se recorta). */
+.mode-tv .tv-layout .row:focus,
+.mode-tv .tv-layout .vl-slot > :focus {
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 0.16rem var(--focus);
+}
+.mode-tv .tv-layout .row.is-active:focus {
+  box-shadow: inset 0 0 0 0.16rem var(--focus), inset 0.3rem 0 0 var(--accent);
+}
+.mode-tv .tv-hbtn:focus {
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 0.16rem var(--focus);
+}
+.mode-tv .tv-hbtn.is-active:focus {
+  box-shadow: inset 0 0 0 0.16rem var(--focus), inset 0 -0.15rem 0 var(--accent);
+}
+
+/* TV con la interfaz TV provisional en pantallas estrechas (sin mobile.ts): se apila. */
+.mode-mobile .tv-layout {
+  padding: calc(var(--sat) + 8px) calc(var(--sar) + 8px) 0 calc(var(--sal) + 8px);
+}
+.mode-mobile .tv-cols {
+  flex-direction: column;
+  overflow-y: auto;
+}
+.mode-mobile .tv-cats,
+.mode-mobile .tv-chans,
+.mode-mobile .tv-detail {
+  width: auto;
+  flex: none;
+  border: 0;
+  padding: 0;
+}
+.mode-mobile .tv-detail,
+.mode-mobile .tv-foot {
+  display: none;
 }
 
 /* ============================ 11. PLAYER ============================ */
@@ -1643,136 +1934,6 @@ textarea:focus,
   font-size: 0.8rem;
 }
 
-/* --- Shell TV --- */
-.sidebar-list {
-  padding: 0 12px 14px;
-  font-size: 0.8rem;
-  color: var(--text-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sidebar-brand .brand-name {
-  font-size: 1.3rem;
-}
-.nav-label {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.nav-count {
-  flex: none;
-  margin-left: 8px;
-  padding: 0 10px;
-  border-radius: 2px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 0.8rem;
-  font-weight: 700;
-  line-height: 1.7;
-}
-.nav-item.is-active .nav-count {
-  color: var(--text);
-}
-.tv-h1 {
-  font-size: 1.6rem;
-}
-.tv-sub {
-  margin-top: 2px;
-  font-size: 0.9rem;
-}
-.tv-search {
-  flex: none;
-  padding: 0 8px 12px;
-}
-.tv-stage {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-}
-.mode-tv .tv-list {
-  padding: 0 12px; /* el anillo de foco (4px) no debe recortarse en los lados */
-}
-.tv-empty {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding-top: 24px;
-}
-.tv-hint {
-  flex: none;
-  padding: 8px 8px 0;
-  font-size: 0.8rem;
-}
-.shelf-card {
-  width: 210px;
-  height: 112px;
-  padding: 8px 10px;
-  background: var(--surface);
-}
-.shelf-card .logo {
-  width: 40px;
-  height: 40px;
-  margin-bottom: 4px;
-}
-.mode-tv .shelf-card .logo {
-  width: 44px;
-  height: 44px;
-}
-.shelf-card .card-title {
-  font-size: 0.85rem;
-}
-.card-tag {
-  display: block;
-  width: 100%;
-  font-size: 0.7rem;
-  color: var(--text-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.shelf-row {
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-
-/* TV con la interfaz TV provisional en pantallas estrechas (móvil sin mobile.ts): barra superior desplazable. */
-.mode-mobile .tv-layout {
-  flex-direction: column;
-  padding: calc(var(--sat) + 8px) calc(var(--sar) + 8px) 0 calc(var(--sal) + 8px);
-}
-.mode-mobile .sidebar {
-  flex: none;
-  display: flex;
-  width: auto;
-  margin: 0 0 8px;
-  padding: 4px 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-.mode-mobile .sidebar-brand,
-.mode-mobile .sidebar-list {
-  display: none;
-}
-.mode-mobile .nav-item {
-  flex: none;
-  width: auto;
-  min-height: 44px;
-  margin: 0 6px 0 0;
-  padding: 0 12px;
-  font-size: 0.9rem;
-}
-.mode-mobile .nav-item .icon {
-  margin-right: 8px;
-}
-.mode-mobile .tv-hint {
-  display: none;
-}
-.mode-mobile .shelf-card {
-  width: 160px;
-  height: 96px;
-}
 
 /* --- Reproductor --- */
 .player-video {
@@ -2982,7 +3143,7 @@ html.mode-mobile,
 /* ============================ U8. TINTA: ajustes finales ============================ */
 
 /* Números tabulares en contadores y reloj. */
-.nav-count,
+.row-count,
 .gm-count,
 .stepper-value,
 .rm-log-time,
@@ -3084,4 +3245,341 @@ input[type='checkbox'] {
 .mode-tv .player-mute,
 .mode-tv .player-volume {
   display: none;
+}
+
+/* ============================ U15. ESCALA TV (todo en rem) ============================ */
+/* La raíz de TV (html.mode-tv) escala con el ancho del viewport; aquí se pasan a rem las medidas fijas de los
+   componentes que se ven en TV (botones, formularios, páginas, diálogos, toasts), para que nada quede enorme ni
+   cortado en 960x540, 1280x720 o 1920x1080. No cambia ningún comportamiento. */
+
+/* Foco: anillo blanco fino (~3 px CSS en 960 de ancho), siempre visible. */
+.mode-tv button:focus,
+.mode-tv a:focus,
+.mode-tv input:focus,
+.mode-tv select:focus,
+.mode-tv textarea:focus,
+.mode-tv [tabindex]:focus {
+  box-shadow: 0 0 0 0.2rem var(--focus);
+}
+.mode-tv .btn-primary:focus,
+.mode-tv .sortbar-btn.is-active:focus,
+.mode-tv .sortbar-btn[aria-checked='true']:focus,
+.mode-tv .m-recbtn.is-active:focus {
+  box-shadow: 0 0 0 0.12rem var(--bg), 0 0 0 0.3rem var(--focus);
+}
+.mode-tv .vl-list:focus,
+.mode-tv .dialog:focus,
+.mode-tv .player:focus,
+.mode-tv .no-ring:focus,
+.mode-tv body:focus {
+  box-shadow: none;
+}
+.mode-tv .seg-btn:focus {
+  box-shadow: inset 0 0 0 0.2rem var(--focus);
+}
+.mode-tv .seg-btn.is-active:focus,
+.mode-tv .seg-btn[aria-pressed='true']:focus {
+  box-shadow: inset 0 0 0 0.2rem var(--focus), inset 0 0 0 0.35rem var(--bg);
+}
+.mode-tv .gm-row:focus {
+  box-shadow: inset 0 0 0 0.2rem var(--focus);
+}
+.mode-tv .vl-slot {
+  padding: 0.15rem 0.25rem;
+}
+.mode-tv ::-webkit-scrollbar {
+  width: 0.5rem;
+  height: 0.5rem;
+}
+
+/* Botones y formularios. */
+.mode-tv .btn {
+  min-height: 2.5rem;
+  min-width: 2.5rem;
+  padding: 0 1.2rem;
+}
+.mode-tv .btn-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+.mode-tv .btn .icon {
+  margin-right: 0.5rem;
+}
+.mode-tv .btn-icon .icon,
+.mode-tv .btn .icon:only-child {
+  margin-right: 0;
+}
+.mode-tv .btn-xl {
+  min-height: 3.4rem;
+  padding: 0.5rem 1.8rem;
+}
+.mode-tv .input,
+.mode-tv .select {
+  min-height: 2.5rem;
+  padding: 0.5rem 0.8rem;
+}
+.mode-tv .textarea {
+  min-height: 8rem;
+}
+.mode-tv .field {
+  margin-bottom: 0.9rem;
+}
+.mode-tv .seg-btn {
+  min-height: 2.5rem;
+  padding: 0 1.2rem;
+}
+.mode-tv .setting-row {
+  min-height: 2.6rem;
+  padding: 0.4rem 0;
+}
+.mode-tv .panel {
+  padding: 1.1rem;
+  margin-bottom: 0.9rem;
+}
+.mode-tv .badge-live .dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.45rem;
+}
+.mode-tv .switch {
+  min-height: 2.5rem;
+}
+.mode-tv .switch-track {
+  width: 2.8rem;
+  height: 1.6rem;
+  margin-right: 0.6rem;
+}
+.mode-tv .switch-knob {
+  top: 0.2rem;
+  left: 0.2rem;
+  width: 1.2rem;
+  height: 1.2rem;
+}
+.mode-tv .switch.is-on .switch-knob {
+  left: 1.4rem;
+}
+.mode-tv .stepper-btn {
+  min-width: 2.5rem;
+}
+.mode-tv .sortbar {
+  padding: 0 0.3rem 0.5rem;
+}
+.mode-tv .sortbar-btn {
+  min-height: 1.9rem;
+  margin: 0 0.4rem 0 0;
+  padding: 0.2rem 0.8rem;
+  font-size: 0.8rem;
+}
+.mode-tv .sortbar-label {
+  margin-right: 0.6rem;
+  font-size: 0.65rem;
+}
+.mode-tv .group-tools {
+  padding: 0 0 0.5rem;
+}
+.mode-tv .group-tools .btn {
+  min-height: 1.9rem;
+  min-width: 0;
+  margin: 0 0.4rem 0.4rem 0;
+  padding: 0 0.7rem;
+  font-size: 0.8rem;
+}
+.mode-tv .tv-search .input {
+  min-height: 2.1rem;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.9rem;
+}
+
+/* Filas genéricas, logos y estados vacíos. */
+.mode-tv .row {
+  padding: 0 0.7rem;
+}
+.mode-tv .row .logo {
+  margin-right: 0.7rem;
+}
+.mode-tv .row-title {
+  font-size: 0.95rem;
+}
+.mode-tv .row-cat .row-title {
+  font-size: 0.9rem;
+}
+.mode-tv .row-fav,
+.mode-tv .row-more {
+  width: 2.2rem;
+  height: 2.2rem;
+  margin-left: 0.4rem;
+}
+.mode-tv .row-fav .icon,
+.mode-tv .row-more .icon {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+.mode-tv .logo {
+  width: 2.6rem;
+  height: 2.6rem;
+}
+.mode-tv .logo-lg {
+  width: 4.5rem;
+  height: 4.5rem;
+}
+.mode-tv .empty-state,
+.mode-tv .state-error {
+  max-width: 30rem;
+  padding: 1.5rem 1rem;
+}
+.mode-tv .empty-state .icon,
+.mode-tv .state-error .icon {
+  width: 2.4rem;
+  height: 2.4rem;
+  margin-bottom: 0.6rem;
+}
+.mode-tv .empty-state p,
+.mode-tv .state-error p {
+  margin: 0.4rem 0 1rem;
+}
+.mode-tv .tv-empty .empty-state {
+  padding: 0.8rem 0.5rem;
+}
+.mode-tv .spinner,
+.mode-tv .import-progress .spinner {
+  width: 2.4rem;
+  height: 2.4rem;
+}
+
+/* Páginas (listas, ajustes, añadir lista, guía, gestión a distancia). */
+.mode-tv .page-header {
+  padding: 1.1rem 2rem 0.6rem;
+}
+.mode-tv .page-body {
+  padding: 0.4rem 2rem 1.6rem;
+}
+.mode-tv .page-back {
+  margin-right: 0.8rem;
+}
+.mode-tv .import-page,
+.mode-tv .lists-page,
+.mode-tv .settings-page {
+  max-width: 52rem;
+}
+.mode-tv .list-card {
+  margin-bottom: 0.9rem;
+}
+.mode-tv .list-actions .btn,
+.mode-tv .import-actions .btn {
+  margin: 0.25rem 0.6rem 0.25rem 0;
+}
+.mode-tv .set-row {
+  padding: 0.5rem 0;
+}
+.mode-tv .set-text {
+  flex: 1 1 14rem;
+  margin-right: 1rem;
+}
+.mode-tv .gm-dialog {
+  max-width: 36rem;
+}
+.mode-tv .gm-row {
+  min-height: 2.5rem;
+  font-size: 0.95rem;
+}
+.mode-tv .gm-box {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+.mode-tv .rm-id {
+  padding: 0.4rem 0.8rem;
+  font-size: 2rem;
+}
+.mode-tv .rm-qr {
+  max-width: 14rem;
+}
+.mode-tv .welcome {
+  padding: 1.4rem;
+}
+.mode-tv .welcome-card {
+  max-width: 44rem;
+}
+.mode-tv .welcome-lead {
+  max-width: 34rem;
+}
+.mode-tv .welcome-brand {
+  margin-bottom: 0.6rem;
+}
+.mode-tv .welcome-note {
+  margin-top: 1.4rem;
+}
+.mode-tv .welcome-code {
+  font-size: 1.7rem;
+}
+
+/* Diálogos y avisos. */
+.mode-tv .dialog-overlay {
+  padding: 1.5rem;
+}
+.mode-tv .dialog {
+  max-width: 40rem;
+  padding: 1.6rem;
+}
+.mode-tv .dialog-wide {
+  max-width: 52rem;
+}
+.mode-tv .dialog-body {
+  margin-bottom: 1rem;
+}
+.mode-tv .dialog-actions .btn {
+  margin: 0.25rem 0 0.25rem 0.6rem;
+}
+.mode-tv .toast-host {
+  bottom: 2rem;
+  padding: 0 1rem;
+}
+.mode-tv .toast {
+  max-width: 38rem;
+  margin-top: 0.4rem;
+  padding: 0.6rem 1rem;
+}
+.mode-tv .toast-action {
+  min-height: 2.2rem;
+  margin: -0.3rem -0.4rem -0.3rem 0.8rem;
+  padding: 0 0.8rem;
+}
+
+/* Reproductor a pantalla completa: solo se escalan tamaños (comportamiento intacto). */
+.mode-tv .player-controls .btn-lg {
+  width: 3.4rem;
+  height: 3.4rem;
+}
+.mode-tv .player-controls .btn {
+  margin: 0.25rem 0.4rem;
+}
+.mode-tv .player-bottom {
+  padding: 1rem 2rem 0.9rem;
+}
+.mode-tv .player-status {
+  max-width: 34rem;
+  padding: 1.2rem;
+}
+.mode-tv .player-status .spinner {
+  width: 2.6rem;
+  height: 2.6rem;
+}
+.mode-tv .player-top .logo.is-portrait {
+  width: 3.4rem;
+  height: 5.1rem;
+}
+
+/* Filas TV de tres columnas: logo y estrella proporcionados a la fila (2,6 rem); las reglas genéricas .mode-tv .logo /
+   .mode-tv .row-fav van antes y los agrandaban hasta recortarlos. */
+.mode-tv .row-tv .logo {
+  width: 1.9rem;
+  height: 1.9rem;
+  margin-right: 0.6rem;
+}
+.mode-tv .row-tv .row-fav {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.mode-tv .row-tv .row-fav .icon {
+  width: 1rem;
+  height: 1rem;
 }

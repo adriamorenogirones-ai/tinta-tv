@@ -8,6 +8,14 @@
  *     ↓ = canal anterior (CH−); al cambiar de canal los controles reaparecen.
  *   - Controles visibles: las flechas mueven el foco (nav.ts); cualquier tecla reinicia los 4 s de autoocultado.
  *   - No se ocultan en error, reintento, carga ni pausa. Al ocultarlos el foco pasa al contenedor (nunca se pierde).
+ *
+ * Solo TV (clase `mode-tv` en <html>; el móvil conserva su capa de siempre): arriba ← «número · nombre» En directo hora y
+ * favorito; abajo, banda con reproducir/pausa, logo, Ahora (con progreso y horas) y Siguiente de la guía, y una fila de
+ * acciones (Canal anterior, Lista de canales, Formato, Audio, Siguiente canal). «Lista de canales» abre un panel lateral
+ * con la lista actual para cambiar de canal sin salir del vídeo. Con los controles ocultos, ↑/↓ cambian de canal y
+ * aparece un rótulo compacto abajo unos segundos; las teclas 0-9 saltan a un número de canal (a los 1,5 s).
+ * Si se abrió con un motor prestado (EngineLoan, desde la vista previa de «TV en directo»), usa ese <video> y ese motor
+ * sin volver a cargar, y al cerrar los devuelve.
  */
 import type { AspectSetting, Channel, PlayerState } from '../types';
 import { AIRPLAY_ACTIVE_MESSAGE, airPlayNotice, createAirPlay } from '../airplay';
@@ -15,6 +23,9 @@ import type { AirPlayController } from '../airplay';
 import { createPlayer } from '../player';
 import type { Player } from '../player';
 import { getSettings, updateSettings } from '../settings';
+import { getNowNext, subscribeEpg } from '../epg';
+import { appendDigit, channelIndexForNumber, describeNowNext, digitOfKey, nowLineText } from '../tvLogic';
+import type { BandInfo } from '../tvLogic';
 import { AUTOPLAY_MESSAGE, progressText } from '../playerLogic';
 import type { MediaAction, NavAction } from '../nav';
 import { isFavorite, recordPlayed, subscribeState, toggleFavorite } from '../state';
@@ -22,13 +33,18 @@ import { h, icon, isVisible } from './dom';
 import { hasOpenDialog } from './dialog';
 import { createLogo, updateLogo } from './logo';
 import { toast } from './toast';
-import { formatClock, getPlayerExtensions, groupLabel } from './shared';
-import type { PlayerViewApi } from './shared';
+import { createTvChannelRenderer, formatClock, getPlayerExtensions, groupLabel, remPitch } from './shared';
+import type { EngineLoan, PlayerViewApi } from './shared';
+import { createNowLines } from './nowLines';
+import { createVirtualList } from './virtualList';
+import type { VirtualList } from './virtualList';
 
 export interface PlayerViewOptions {
   channel: Channel;
   /** Lista desde la que se abrió: anterior/siguiente se mueven por ella (con vuelta al principio/final). */
   list: Channel[];
+  /** Motor de vídeo prestado por la vista previa de TV: se reutiliza en vez de crear otro. */
+  engine?: EngineLoan;
   /** El usuario pide cerrar (botón, Atrás): main.ts retira la vista y devuelve el foco. */
   onClose: () => void;
 }
@@ -49,6 +65,15 @@ export interface PlayerView {
 }
 
 const HIDE_MS = 4000;
+/** Rótulo compacto al cambiar de canal con los controles ocultos (solo TV). */
+const ZAP_MS = 3500;
+/** Espera tras la última cifra antes de saltar al número de canal tecleado. */
+const DIGIT_MS = 1500;
+const PANEL_ROW_REM = 3.2;
+
+function isTv(): boolean {
+  return document.documentElement.classList.contains('mode-tv');
+}
 const ASPECTS: AspectSetting[] = ['fit', 'fill', '16:9'];
 const ASPECT_LABEL: { [k: string]: string } = { fit: 'Ajustar', fill: 'Llenar', '16:9': '16:9' };
 
@@ -85,29 +110,50 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   let persistTimer = 0;
   let lastCtl: HTMLElement | null = null;
   let lastMouse = '';
+  const loan = opts.engine || null;
+  let zapping = false;
+  /** true durante el evento de teclado que nav.ts / este reproductor ya han resuelto (no debe volver a mostrar los controles). */
+  let keyConsumed = false;
+  let zapTimer = 0;
+  let digitTimer = 0;
+  let digitBuf = '';
+  let panelOpen = false;
+  let panelVl: VirtualList<Channel> | null = null;
+  let bandToken = 0;
+  const nowLines = createNowLines();
   const channelListeners: Array<(c: Channel) => void> = [];
   const cleanups: Array<() => void> = [];
 
   /* ---------------- DOM ---------------- */
-  const video = h('video', { class: 'player-video', attrs: { playsinline: '', 'webkit-playsinline': '', preload: 'auto' } });
+  const video = loan ? loan.video : h('video', { class: 'player-video', attrs: { playsinline: '', 'webkit-playsinline': '', preload: 'auto' } });
   video.setAttribute('playsinline', '');
   video.controls = false;
-  // ¿Se puede fijar el volumen? (iOS no: solo silenciar.)
+  // ¿Se puede fijar el volumen? (iOS no: solo silenciar.) Con un motor prestado no se toca el volumen.
   let volumeSettable = true;
-  try {
-    video.volume = 0.5;
-    volumeSettable = Math.abs(video.volume - 0.5) < 0.01;
-  } catch (_e) {
-    volumeSettable = false;
+  if (!loan) {
+    try {
+      video.volume = 0.5;
+      volumeSettable = Math.abs(video.volume - 0.5) < 0.01;
+    } catch (_e) {
+      volumeSettable = false;
+    }
   }
 
-  function iconBtn(ic: 'close' | 'prev' | 'next', label: string, onClick: () => void, extra?: string): HTMLButtonElement {
+  function iconBtn(ic: 'prev' | 'next', label: string, onClick: () => void, extra?: string): HTMLButtonElement {
     return h('button', { class: 'btn btn-icon' + (extra ? ' ' + extra : ''), attrs: { type: 'button', 'aria-label': label, title: label }, on: { click: onClick } }, icon(ic));
   }
 
-  const closeBtn = iconBtn('close', 'Cerrar reproductor', () => opts.onClose());
+  const tv = isTv();
+  const closeBtn = h(
+    'button',
+    { class: 'btn btn-icon', attrs: { type: 'button', 'aria-label': tv ? 'Volver' : 'Cerrar reproductor', title: tv ? 'Volver' : 'Cerrar reproductor' }, on: { click: () => opts.onClose() } },
+    icon('close', { class: 'ic-m' }),
+    icon('back', { class: 'ic-tv' }),
+  );
   const logo = createLogo();
-  const title = h('div', { class: 'player-title' });
+  const titleNum = h('span', { class: 'player-num' });
+  const titleText = h('span', { class: 'player-name' });
+  const title = h('div', { class: 'player-title' }, titleNum, titleText);
   const liveBadge = h('span', { class: 'badge-live' }, h('span', { class: 'dot' }), 'En directo');
   const stateBadge = h('span', { class: 'badge' });
   const groupText = h('span', { class: 'player-group' });
@@ -171,13 +217,69 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     h('span', { class: 'btn-label', text: 'AirPlay' }),
   );
   const controls = h('div', { class: 'player-controls' }, prevBtn, playBtn, nextBtn, muteBtn, volume, aspectBtn, audioBtn, airplayBtn);
-  const bottom = h('div', { class: 'player-bottom' }, controls);
 
-  const ui = h('div', { class: 'player-ui' }, top, statusBox, bottom);
-  const el = h('div', { class: 'player', attrs: { tabindex: -1, role: 'region', 'aria-label': 'Reproductor', 'data-nav-scope': 'player' } }, video, ui);
+  /* TV: banda informativa (reproducir/pausa, logo, Ahora con progreso, Siguiente) y fila de acciones con icono + texto. */
+  const tvPlayIcon = icon('play', { size: 32 });
+  const tvPauseIcon = icon('pause', { size: 32, class: 'hidden' });
+  const tvPlayBtn = h(
+    'button',
+    { class: 'btn btn-icon player-tvplay', attrs: { type: 'button', 'aria-label': 'Reproducir o pausar' }, on: { click: () => togglePlay() } },
+    tvPlayIcon,
+    tvPauseIcon,
+  );
+  const bandLogo = createLogo('player-band-logo');
+  const bandK1 = h('span', { class: 'band-k' });
+  const bandT1 = h('span', { class: 'band-t' });
+  const bandR1 = h('span', { class: 'band-r' });
+  const bandFill = h('div', { class: 'band-fill' });
+  const bandBar = h('div', { class: 'band-bar hidden', attrs: { role: 'progressbar', 'aria-label': 'Progreso del programa actual', 'aria-valuemin': 0, 'aria-valuemax': 100 } }, bandFill);
+  const bandK2 = h('span', { class: 'band-k' });
+  const bandT2 = h('span', { class: 'band-t' });
+  const bandR2 = h('span', { class: 'band-r' });
+  const bandInfo = h(
+    'div',
+    { class: 'band-info' },
+    h('div', { class: 'band-line' }, bandK1, bandT1, bandR1),
+    bandBar,
+    h('div', { class: 'band-line band-line-2' }, bandK2, bandT2, bandR2),
+  );
+  const tvBand = h('div', { class: 'player-tvband' }, tvPlayBtn, bandLogo, bandInfo);
 
-  // El motor se crea con el <video> ya dentro de `.player` (así el aspecto se resuelve por CSS).
-  const player: Player = createPlayer(video, { getSettings, onState: (s) => onPlayerState(s) });
+  function actionBtn(ic: 'prev' | 'next' | 'menu' | 'aspect' | 'audio' | 'airplay', label: string, onClick: () => void, extra?: string): { btn: HTMLButtonElement; label: HTMLElement } {
+    const lab = h('span', { class: 'btn-label', text: label });
+    const btn = h('button', { class: 'btn player-act' + (extra ? ' ' + extra : ''), attrs: { type: 'button' }, on: { click: onClick } }, icon(ic, { size: 22 }), lab);
+    return { btn, label: lab };
+  }
+  const aPrev = actionBtn('prev', 'Canal anterior', () => go(-1));
+  const aList = actionBtn('menu', 'Lista de canales', () => openPanel());
+  const aAspect = actionBtn('aspect', 'Formato', () => cycleAspect());
+  const aAudio = actionBtn('audio', 'Audio', () => cycleAudio(), 'hidden');
+  const aAir = actionBtn('airplay', 'AirPlay', () => pickAirPlay(), 'hidden');
+  const aNext = actionBtn('next', 'Siguiente canal', () => go(1));
+  const tvActions = h('div', { class: 'player-tvactions' }, aPrev.btn, aList.btn, aAspect.btn, aAudio.btn, aAir.btn, aNext.btn);
+
+  const bottom = h('div', { class: 'player-bottom' }, controls, tvBand, tvActions);
+
+  /* TV: rótulo compacto al cambiar de canal con los controles ocultos, número tecleado y panel lateral. */
+  const zapNum = h('span', { class: 'zap-num' });
+  const zapLogo = createLogo('zap-logo');
+  const zapName = h('div', { class: 'zap-name' });
+  const zapNow = h('div', { class: 'zap-now' });
+  const zap = h('div', { class: 'player-zap hidden', attrs: { role: 'status', 'aria-live': 'polite' } }, zapNum, zapLogo, h('div', { class: 'zap-text' }, zapName, zapNow));
+  const digitsNum = h('div', { class: 'digits-num' });
+  const digitsSub = h('div', { class: 'digits-sub' });
+  const digits = h('div', { class: 'player-digits hidden', attrs: { role: 'status', 'aria-live': 'polite' } }, digitsNum, digitsSub);
+  const panelList = h('div', { class: 'player-panel-list' });
+  const panelTitle = h('div', { class: 'player-panel-title', text: 'Lista de canales' });
+  const panel = h('aside', { class: 'player-panel hidden', attrs: { 'aria-label': 'Lista de canales' } }, panelTitle, panelList);
+
+  const ui = h('div', { class: 'player-ui' }, top, statusBox, bottom, zap, digits);
+  const el = h('div', { class: 'player', attrs: { tabindex: -1, role: 'region', 'aria-label': 'Reproductor', 'data-nav-scope': 'player' } }, ui, panel);
+  // El <video> va primero dentro de `.player` (así el aspecto se resuelve por CSS). Con un motor prestado se mueve en start().
+  if (!loan) el.insertBefore(video, el.firstChild);
+
+  // El motor se crea con el <video> ya dentro de `.player`.
+  const player: Player = loan ? loan.player : createPlayer(video, { getSettings, onState: (s) => onPlayerState(s) });
 
   /* ---------------- AirPlay (solo Safari) ---------------- */
   let airplayWireless = false;
@@ -187,6 +289,9 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     airplayBtn.classList.toggle('hidden', !st.available && !st.wireless);
     airplayBtn.classList.toggle('is-active', st.wireless);
     airplayBtn.setAttribute('aria-pressed', st.wireless ? 'true' : 'false');
+    aAir.btn.classList.toggle('hidden', !st.available && !st.wireless);
+    aAir.btn.classList.toggle('is-active', st.wireless);
+    aAir.btn.setAttribute('aria-pressed', st.wireless ? 'true' : 'false');
     if (st.wireless) {
       toast(AIRPLAY_ACTIVE_MESSAGE, { kind: 'info', duration: 3000 });
       if (!uiVisible) setVisible(true);
@@ -225,14 +330,117 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   }
 
   function updateHeader(): void {
-    title.textContent = channel.name;
+    titleNum.textContent = String(index + 1) + ' · ';
+    titleText.textContent = channel.name;
     groupText.textContent = groupLabel(channel.group);
     updateLogo(logo, channel.name, channel.logo);
+    updateLogo(bandLogo, channel.name, channel.logo);
+    updateLogo(zapLogo, channel.name, channel.logo);
     nowNextSlot.textContent = '';
     updateFavIcon();
     const multi = list.length > 1;
     prevBtn.disabled = !multi;
     nextBtn.disabled = !multi;
+    aPrev.btn.disabled = !multi;
+    aNext.btn.disabled = !multi;
+    aList.btn.disabled = !multi;
+  }
+
+  /* ---------------- TV: banda ahora/siguiente y rótulo de zapping ---------------- */
+  function setText(node: HTMLElement, t: string): void {
+    if (node.textContent !== t) node.textContent = t;
+  }
+
+  function paintBand(info: BandInfo | null): void {
+    const hasNow = !!info && info.nowTitle !== '';
+    if (hasNow && info) {
+      setText(bandK1, 'Ahora:');
+      setText(bandT1, info.nowTitle);
+      setText(bandR1, info.nowRange);
+      bandBar.classList.remove('hidden');
+      bandBar.setAttribute('aria-valuenow', String(info.pct));
+      bandFill.style.width = info.pct + '%';
+    } else {
+      setText(bandK1, '');
+      setText(bandT1, channel.name);
+      setText(bandR1, '');
+      bandBar.classList.add('hidden');
+    }
+    if (info && info.nextTitle !== '') {
+      setText(bandK2, 'Siguiente:');
+      setText(bandT2, info.nextTitle);
+      setText(bandR2, info.nextRange);
+    } else {
+      setText(bandK2, '');
+      setText(bandT2, groupLabel(channel.group));
+      setText(bandR2, '');
+    }
+  }
+
+  /** Cambio de canal: nombre y grupo al momento; la guía llega después (y se repinta cada minuto). */
+  function refreshBand(reset: boolean): void {
+    const ch = channel;
+    const tok = ++bandToken;
+    if (reset) {
+      paintBand(null);
+      setText(zapNow, '');
+    }
+    getNowNext(ch).then(
+      (nn) => {
+        if (destroyed || tok !== bandToken || ch !== channel) return;
+        paintBand(nn.now || nn.next ? describeNowNext(nn, Date.now()) : null);
+        setText(zapNow, nowLineText(nn) || '');
+      },
+      () => undefined,
+    );
+  }
+
+  function hideZap(): void {
+    window.clearTimeout(zapTimer);
+    zapTimer = 0;
+    zap.classList.add('hidden');
+  }
+
+  function showZap(): void {
+    setText(zapNum, String(index + 1));
+    setText(zapName, channel.name);
+    zap.classList.remove('hidden');
+    window.clearTimeout(zapTimer);
+    zapTimer = window.setTimeout(hideZap, ZAP_MS);
+  }
+
+  function hideDigits(): void {
+    window.clearTimeout(digitTimer);
+    digitTimer = 0;
+    digitBuf = '';
+    digits.classList.add('hidden');
+  }
+
+  /** Teclado numérico (TV): acumula cifras y a los 1,5 s salta al canal con ese número de la lista. */
+  function digitKey(d: string): void {
+    const next = appendDigit(digitBuf, d);
+    if (next === digitBuf && digitBuf !== '') return;
+    digitBuf = next;
+    if (digitBuf === '') return;
+    const i = channelIndexForNumber(digitBuf, list.length);
+    setText(digitsNum, digitBuf);
+    setText(digitsSub, i >= 0 ? list[i].name : 'No hay ese canal');
+    digits.classList.remove('hidden');
+    window.clearTimeout(digitTimer);
+    digitTimer = window.setTimeout(() => {
+      digitTimer = 0;
+      const buf = digitBuf;
+      hideDigits();
+      const idx = channelIndexForNumber(buf, list.length);
+      if (idx >= 0 && idx !== index && !destroyed) setChannel(idx);
+    }, DIGIT_MS);
+  }
+
+  function setPlayIcons(playing: boolean): void {
+    playIcon.classList.toggle('hidden', playing);
+    pauseIcon.classList.toggle('hidden', !playing);
+    tvPlayIcon.classList.toggle('hidden', playing);
+    tvPauseIcon.classList.toggle('hidden', !playing);
   }
 
   function updateClock(): void {
@@ -244,6 +452,8 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     const a = player.getAspect();
     aspectLabel.textContent = ASPECT_LABEL[a] || 'Ajustar';
     aspectBtn.setAttribute('aria-label', 'Aspecto: ' + (ASPECT_LABEL[a] || 'Ajustar') + '. Pulsa para cambiar');
+    aAspect.label.textContent = 'Formato: ' + (ASPECT_LABEL[a] || 'Ajustar');
+    aAspect.btn.setAttribute('aria-label', 'Formato de imagen: ' + (ASPECT_LABEL[a] || 'Ajustar') + '. Pulsa para cambiar');
   }
 
   function updateVolumeUi(): void {
@@ -267,7 +477,7 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
       for (let i = 0; i < order.length && !target; i++) if (canFocus(order[i])) target = order[i];
     }
     if (!target && canFocus(lastCtl)) target = lastCtl;
-    if (!target) target = playBtn;
+    if (!target) target = canFocus(playBtn) ? playBtn : tvPlayBtn;
     try {
       target.focus();
     } catch (_e) {
@@ -293,10 +503,11 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     el.classList.toggle('hide-ui', !v);
     top.setAttribute('aria-hidden', v ? 'false' : 'true');
     bottom.setAttribute('aria-hidden', v ? 'false' : 'true');
+    if (v) hideZap();
   }
 
   function canHide(): boolean {
-    return !destroyed && !!state && state.status === 'playing' && !video.paused && !airplayWireless && !hasOpenDialog();
+    return !destroyed && !!state && state.status === 'playing' && !video.paused && !airplayWireless && !hasOpenDialog() && !panelOpen;
   }
 
   function scheduleHide(): void {
@@ -311,7 +522,9 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
 
   function showUi(focus?: boolean): void {
     if (destroyed) return;
+    zapping = false;
     if (!uiVisible) setVisible(true);
+    hideZap();
     if (focus) focusControl();
     else if (el.contains(document.activeElement) && document.activeElement === el) focusControl();
     scheduleHide();
@@ -335,7 +548,16 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     recorded = false;
     updateHeader();
     player.load(channel);
-    showUi();
+    if (isTv() && !uiVisible) {
+      // TV con los controles ocultos: solo un rótulo compacto unos segundos (los controles no reaparecen).
+      zapping = true;
+      showZap();
+    } else showUi();
+    refreshBand(true);
+    notifyChannel();
+  }
+
+  function notifyChannel(): void {
     const copy = channelListeners.slice();
     for (let k = 0; k < copy.length; k++) {
       try {
@@ -453,17 +675,19 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     }
 
     const playing = s === 'playing' || (s === 'loading' && !video.paused);
-    playIcon.classList.toggle('hidden', playing);
-    pauseIcon.classList.toggle('hidden', !playing);
+    setPlayIcons(playing);
 
     // audio
     const multi = st.audioTracks.length > 1;
     audioBtn.classList.toggle('hidden', !multi);
+    aAudio.btn.classList.toggle('hidden', !multi);
     if (multi) {
       let active = st.audioTracks[0];
       for (let i = 0; i < st.audioTracks.length; i++) if (st.audioTracks[i].active) active = st.audioTracks[i];
       audioLabel.textContent = active.label;
       audioBtn.setAttribute('aria-label', 'Pista de audio: ' + active.label + '. Pulsa para cambiar');
+      aAudio.label.textContent = 'Audio: ' + active.label;
+      aAudio.btn.setAttribute('aria-label', 'Pista de audio: ' + active.label + '. Pulsa para cambiar');
     }
 
     if (s === 'playing' && !recorded && st.channel === channel) {
@@ -476,21 +700,90 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
       if (!uiVisible) setVisible(true);
       focusControl();
     }
-    if (entering && s === 'playing') showUi();
+    if (entering && s === 'playing') {
+      // Zapping en TV con los controles ocultos: el rótulo basta, no se muestran los controles al empezar a emitir.
+      if (zapping && !uiVisible) zapping = false;
+      else showUi();
+    }
+    scheduleHide();
+    raf(fixFocus);
+  }
+
+  /* ---------------- TV: panel lateral «Lista de canales» ---------------- */
+  function openPanel(): void {
+    if (destroyed || panelOpen || list.length <= 1) return;
+    panelOpen = true;
+    window.clearTimeout(hideTimer);
+    hideTimer = 0;
+    panel.classList.remove('hidden');
+    const vl = createVirtualList<Channel>(panelList, {
+      rowHeight: remPitch(PANEL_ROW_REM),
+      renderer: createTvChannelRenderer({
+        isFavorite,
+        isCurrent: (c) => c === channel,
+        nowLine: (c, set) => nowLines.line(c, set),
+      }),
+      onActivate: (i) => {
+        closePanel(true);
+        if (i !== index) setChannel(i);
+      },
+    });
+    panelVl = vl;
+    vl.setItems(list);
+    vl.refresh();
+    vl.focusIndex(index);
+  }
+
+  function closePanel(refocus: boolean): void {
+    if (!panelOpen) return;
+    panelOpen = false;
+    const vl = panelVl;
+    panelVl = null;
+    if (vl) vl.destroy();
+    panel.classList.add('hidden');
+    if (refocus && canFocus(aList.btn)) {
+      try {
+        aList.btn.focus();
+      } catch (_e) {
+        /* el botón aún no es enfocable */
+      }
+    }
     scheduleHide();
     raf(fixFocus);
   }
 
   /* ---------------- teclado / mando ---------------- */
+  function markConsumed(): void {
+    keyConsumed = true;
+    window.setTimeout(() => {
+      keyConsumed = false;
+    }, 0);
+  }
+
   function handleKey(action: NavAction, _ev: KeyboardEvent): boolean {
     if (destroyed) return false;
+    if (panelOpen) {
+      // El panel se queda con las flechas: el foco no puede escaparse a los botones que quedan debajo.
+      if (action === 'left' || action === 'right') return true;
+      if (action === 'up' || action === 'down') {
+        const vl = panelVl;
+        if (vl) {
+          if (vl.getFocusedIndex() < 0) vl.focusIndex(index);
+          else vl.moveFocus(action);
+        }
+        return true;
+      }
+      return false;
+    }
     if (!uiVisible && !statusActionsShown()) {
       if (action === 'back') return false;
       if (action === 'up') {
+        markConsumed();
         go(1);
         return true;
       }
       if (action === 'down') {
+        markConsumed();
         go(-1);
         return true;
       }
@@ -503,12 +796,22 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   }
 
   function handleBack(): boolean {
-    if (destroyed || !uiVisible || statusActionsShown() || hasOpenDialog()) return false;
+    if (destroyed) return false;
+    if (panelOpen) {
+      closePanel(true);
+      return true;
+    }
+    if (digitBuf !== '') {
+      hideDigits();
+      return true;
+    }
+    if (!uiVisible || statusActionsShown() || hasOpenDialog()) return false;
     window.clearTimeout(hideTimer);
     hideTimer = 0;
     const ae = document.activeElement;
     if (ae && ae !== el && el.contains(ae)) el.focus();
     setVisible(false);
+    markConsumed();
     return true;
   }
 
@@ -539,10 +842,21 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   }
 
   // Cualquier tecla (incluidas las que nav.ts no mapea) muestra los controles o reinicia el temporizador.
-  const onAnyKey = (): void => {
+  const onAnyKey = (ev: KeyboardEvent): void => {
     if (destroyed) return;
-    if (!uiVisible) showUi();
-    else scheduleHide();
+    if (isTv() && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !hasOpenDialog() && !panelOpen) {
+      const d = digitOfKey(ev);
+      if (d !== null) {
+        digitKey(d);
+        scheduleHide();
+        return;
+      }
+    }
+    // Una tecla que nav.ts o el reproductor ya han consumido (Atrás oculta los controles, ↑/↓ cambian de canal) no los
+    // vuelve a mostrar: este listener corre DESPUÉS del de nav.ts sobre el mismo evento.
+    if (!uiVisible) {
+      if (!ev.defaultPrevented && !keyConsumed) showUi();
+    } else scheduleHide();
   };
   window.addEventListener('keydown', onAnyKey, true);
   cleanups.push(() => window.removeEventListener('keydown', onAnyKey, true));
@@ -593,8 +907,7 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   // El vídeo también cambia de estado play/pause por sí solo: refresca el icono.
   const onVideoPlayPause = (): void => {
     const playing = !video.paused && !!state && (state.status === 'playing' || state.status === 'loading');
-    playIcon.classList.toggle('hidden', playing);
-    pauseIcon.classList.toggle('hidden', !playing);
+    setPlayIcons(playing);
   };
   video.addEventListener('play', onVideoPlayPause);
   video.addEventListener('pause', onVideoPlayPause);
@@ -609,8 +922,25 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     }),
   );
 
-  clockTimer = window.setInterval(updateClock, 15000);
+  clockTimer = window.setInterval(() => {
+    updateClock();
+    refreshBand(false);
+  }, 15000);
   cleanups.push(() => window.clearInterval(clockTimer));
+  cleanups.push(
+    subscribeEpg(() => {
+      if (!destroyed) refreshBand(false);
+    }),
+  );
+  cleanups.push(() => {
+    window.clearTimeout(zapTimer);
+    window.clearTimeout(digitTimer);
+    nowLines.destroy();
+    if (panelVl) {
+      panelVl.destroy();
+      panelVl = null;
+    }
+  });
 
   /* ---------------- API pública y extensiones ---------------- */
   const api: PlayerViewApi = {
@@ -650,6 +980,23 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
           /* una extensión rota no debe impedir reproducir */
         }
       }
+      if (loan) {
+        // Motor prestado: se mueve el MISMO <video> aquí (sigue dentro del documento: no se interrumpe) y se toma su estado.
+        el.insertBefore(video, el.firstChild);
+        player.setOnState((s) => onPlayerState(s));
+        player.setAspect(getSettings().aspect);
+        updateAspectLabel();
+        loan.adopted();
+        const st = player.getState();
+        if (st.channel === channel && st.status !== 'idle') {
+          updateHeader();
+          refreshBand(true);
+          onPlayerState(st);
+          notifyChannel();
+        } else setChannel(index);
+        focusControl();
+        return;
+      }
       setChannel(index);
       focusControl();
     },
@@ -668,10 +1015,20 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
       }
       cleanups.length = 0;
       channelListeners.length = 0;
-      try {
-        player.destroy();
-      } catch (_e) {
-        /* ya destruido */
+      let kept = false;
+      if (loan) {
+        try {
+          kept = loan.giveBack(video, player, channel);
+        } catch (_e) {
+          kept = false;
+        }
+      }
+      if (!kept) {
+        try {
+          player.destroy();
+        } catch (_e) {
+          /* ya destruido */
+        }
       }
     },
     handleKey,

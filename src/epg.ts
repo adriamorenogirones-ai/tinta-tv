@@ -488,6 +488,18 @@ export function getNowNext(channel: Pick<Channel, 'tvgId'>, at?: number): Promis
   return p;
 }
 
+/**
+ * Consulta síncrona de ahora/después: devuelve el resultado si ya se sabe (sin guía para ese canal, o en la caché del
+ * minuto actual) y null si hay que preguntar a la base de datos con getNowNext. Pensada para filas de lista.
+ */
+export function peekNowNext(channel: Pick<Channel, 'tvgId'>, at?: number): NowNext | null {
+  const id = normalizeTvgId(channel.tvgId);
+  if (!id || !meta || !idSet.has(id)) return { now: null, next: null };
+  const hit = nnCache.get(id);
+  if (hit && hit.minute === minuteOf(typeof at === 'number' ? at : Date.now())) return hit.value;
+  return null;
+}
+
 /* ───────────────────────── Importación ───────────────────────── */
 
 async function knownIds(): Promise<Set<string>> {

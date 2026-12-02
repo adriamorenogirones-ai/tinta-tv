@@ -10,6 +10,7 @@
  * Lo que no esté registrado no se muestra: no hay botones muertos.
  */
 import type { Channel, ParseReport, Playlist } from '../types';
+import type { Player } from '../player';
 import type { UiMode } from '../platform';
 import { h, icon } from './dom';
 import type { IconName } from './dom';
@@ -19,6 +20,22 @@ import type { VirtualRenderer } from './virtualList';
 
 /* ───────────────────────── Contexto de aplicación ───────────────────────── */
 
+/**
+ * Motor de vídeo prestado (TV): la vista previa de «TV en directo» presta su <video> y su motor al reproductor a
+ * pantalla completa para ampliarlo sin volver a cargar la emisión. Un solo motor vivo en todo momento.
+ */
+export interface EngineLoan {
+  video: HTMLVideoElement;
+  player: Player;
+  /** El reproductor ya ha tomado el motor (a partir de aquí el prestamista no debe tocarlo). */
+  adopted(): void;
+  /**
+   * El reproductor se cierra y devuelve el motor con el canal que estaba viendo. true = el prestamista lo recupera
+   * (vuelve a su vista previa); false = el reproductor lo destruye.
+   */
+  giveBack(video: HTMLVideoElement, player: Player, channel: Channel): boolean;
+}
+
 export interface AppContext {
   /** Modo de interfaz aplicado ahora mismo. */
   mode(): UiMode;
@@ -27,7 +44,7 @@ export interface AppContext {
    * `restore(actual)` devuelve el foco al cerrar, con el canal que se estaba viendo al cerrar (puede no ser el que se
    * abrió si se cambió con anterior/siguiente); por defecto vuelve al elemento que tenía el foco.
    */
-  openChannel(channel: Channel, list: Channel[], restore?: (current: Channel) => boolean): void;
+  openChannel(channel: Channel, list: Channel[], restore?: (current: Channel) => boolean, engine?: EngineLoan): void;
   /** Abre una página (lists, import, settings...). Devuelve false si no existe. */
   openPage(id: string): boolean;
   /** Cierra la página superior. */
@@ -232,6 +249,19 @@ export function installKeyHooks(): void {
   );
 }
 
+/* ───────────────────────── Medidas en rem ───────────────────────── */
+
+/** Altura de paso de una fila de lista virtual en px a partir de rem (la interfaz TV escala con el viewport). */
+export function remPitch(rem: number): number {
+  let fs = 14;
+  try {
+    fs = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 14;
+  } catch (_e) {
+    fs = 14;
+  }
+  return Math.max(24, Math.round(fs * rem));
+}
+
 /* ───────────────────────── Texto ───────────────────────── */
 
 export function formatInt(n: number): string {
@@ -344,32 +374,43 @@ export function createChannelRenderer(deps: RowDeps): VirtualRenderer<Channel> {
   };
 }
 
+export interface TvRowDeps extends RowDeps {
+  /** Pide el "Ahora: ..." de la guía; `set` puede llamarse enseguida o más tarde (la fila se recicla: comprueba el canal). */
+  nowLine(ch: Channel, set: (text: string, none: boolean) => void): void;
+}
+
 /**
- * Fila de canal para TV (columna central de tres): número, logo pequeño, nombre en una línea y estrella solo si es
- * favorito. La estrella es un indicador (el favorito se marca desde el panel de detalle o con la tecla Menú).
+ * Fila de canal para TV: logo, "número · nombre" y debajo "Ahora: <programa>" de la guía (o "Sin guía" en gris),
+ * ambas en una línea con elipsis. La estrella solo aparece si es favorito (indicador: el favorito se marca con Menú
+ * o desde el panel de detalle).
  */
-export function createTvChannelRenderer(deps: RowDeps): VirtualRenderer<Channel> {
+export function createTvChannelRenderer(deps: TvRowDeps): VirtualRenderer<Channel> {
   return {
     create(): HTMLElement {
       const star = h('span', { class: 'row-fav', attrs: { 'aria-hidden': 'true' } }, icon('star', { size: 16, class: 'star-on' }));
       return h(
         'div',
         { class: 'row row-channel row-tv', attrs: { role: 'button' } },
-        h('span', { class: 'row-num' }),
         createLogo(),
-        h('div', { class: 'row-body' }, h('div', { class: 'row-title' })),
+        h('div', { class: 'row-body' }, h('div', { class: 'row-title' }), h('div', { class: 'row-now' })),
         star,
       );
     },
     update(el: HTMLElement, ch: Channel, index: number): void {
       rowChannel.set(el, ch);
-      const num = el.firstChild as HTMLElement;
-      const n = String(index + 1);
-      if (num.textContent !== n) num.textContent = n;
-      const logo = num.nextSibling as HTMLElement;
+      const logo = el.firstChild as HTMLElement;
       updateLogo(logo, ch.name, ch.logo);
-      const title = (logo.nextSibling as HTMLElement).firstChild as HTMLElement;
-      if (title.textContent !== ch.name) title.textContent = ch.name;
+      const body = logo.nextSibling as HTMLElement;
+      const title = body.firstChild as HTMLElement;
+      const now = body.lastChild as HTMLElement;
+      const n = String(index + 1);
+      const t = n + ' · ' + ch.name;
+      if (title.textContent !== t) title.textContent = t;
+      deps.nowLine(ch, (text, none) => {
+        if (rowChannel.get(el) !== ch) return;
+        if (now.textContent !== text) now.textContent = text;
+        now.classList.toggle('is-none', none);
+      });
       const fav = deps.isFavorite(ch);
       (el.lastChild as HTMLElement).classList.toggle('is-fav', fav);
       el.classList.toggle('is-active', deps.isCurrent(ch));

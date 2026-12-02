@@ -65,6 +65,8 @@ export interface Player {
   /** `id` de una pista de `state.audioTracks`. */
   setAudioTrack(id: number): void;
   getState(): PlayerState;
+  /** Cambia quien recibe los estados (la vista previa de TV presta el motor al reproductor a pantalla completa y viceversa). */
+  setOnState(fn: (state: PlayerState) => void): void;
   getDiagnostics(): PlayerDiagnostics;
 }
 
@@ -108,6 +110,7 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
   let hls: Hls | null = null;
   let liveHls = 0;
   let aspect: AspectSetting = opts.getSettings().aspect;
+  let onStateCb = opts.onState;
 
   // Estado del intento en curso
   let engine: PlayerEngine = 'none';
@@ -165,7 +168,7 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
   function emit(patch: Partial<PlayerState>): void {
     state = { ...state, ...patch };
     if (destroyed && state.status !== 'idle') return;
-    opts.onState(getState());
+    onStateCb(getState());
   }
 
   function getState(): PlayerState {
@@ -604,7 +607,7 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
       error: null,
       audioTracks: [],
     };
-    opts.onState(getState());
+    onStateCb(getState());
     if (urls.length === 0) {
       finalFail('format');
       return;
@@ -624,7 +627,7 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
     channel = null;
     engine = 'none';
     state = idleState();
-    opts.onState(getState());
+    onStateCb(getState());
   }
 
   return {
@@ -691,6 +694,9 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
       refreshAudio(gen);
     },
     getState,
+    setOnState(fn: (st: PlayerState) => void) {
+      onStateCb = fn;
+    },
     getDiagnostics() {
       return { hlsInstances: liveHls, timers: timerCount, listeners: detachers.length + (onlineAttached ? 1 : 0) };
     },

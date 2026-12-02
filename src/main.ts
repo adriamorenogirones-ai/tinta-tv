@@ -28,7 +28,7 @@ import type { Welcome } from './ui/importView';
 import { mountListsPage } from './ui/listsView';
 import { startRemote } from './ui/remoteView';
 import { consumeLaunchLink, getPage, getShellFactory, installKeyHooks, registerPage, truncate } from './ui/shared';
-import type { AppContext, Shell } from './ui/shared';
+import type { AppContext, EngineLoan, Shell } from './ui/shared';
 import './ui/tv';
 import './sw-register';
 import './nativeBack';
@@ -204,11 +204,11 @@ function goHome(): void {
 
 /* ───────────────────────── Reproductor ───────────────────────── */
 
-function openChannel(channel: Channel, list: Channel[], restore?: (current: Channel) => boolean): void {
+function openChannel(channel: Channel, list: Channel[], restore?: (current: Channel) => boolean, engine?: EngineLoan): void {
   if (playerView) return;
   const token = captureFocus();
   playerRestore = (cur) => (restore ? restore(cur) : false) || restoreFocus(token);
-  const v = createPlayerView({ channel, list, onClose: () => closePlayer(false) });
+  const v = createPlayerView({ channel, list, engine, onClose: () => closePlayer(false) });
   playerView = v;
   appRoot.appendChild(v.el);
   v.start();

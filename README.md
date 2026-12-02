@@ -26,7 +26,7 @@ Tinta TV es solo un reproductor. No incluye, vende ni enlaza contenido de pago. 
   2. **configuración remota**: el aparato sigue un JSON https tuyo (Gist, GitHub raw, Dropbox...) y aplica altas, cambios y borrados;
   3. en el APK, **gestión desde el móvil** en la misma wifi (PIN de 6 dígitos, QR, 10 minutos).
 - Copia de seguridad `.json` (con o sin contraseñas) y exportación `.m3u`.
-- Modo TV (mando/D-pad, foco siempre visible) y modo móvil (táctil, safe-areas), tema oscuro «Tinta» y alto contraste.
+- Modo TV (mando/D-pad, foco siempre visible): pantalla de inicio con mosaicos (TV en directo, Favoritos, Recientes, Guía, Listas, Gestión a distancia), «TV en directo» en tres columnas con vista previa de vídeo (OK reproduce en la vista previa, OK otra vez amplía reutilizando el mismo vídeo) y reproductor con banda ahora/siguiente, panel «Lista de canales» y teclado numérico; y modo móvil (táctil, safe-areas), tema oscuro «Tinta» y alto contraste.
 - PWA instalable con modo sin conexión para la interfaz, y APK de Android/Fire TV (Capacitor).
 
 ## Privacidad
@@ -54,7 +54,7 @@ Tinta TV es solo un reproductor. No incluye, vende ni enlaza contenido de pago. 
 
 **Comprobado en este equipo**
 
-- `npm run build` (tsc estricto + vite) pasa y `npm run test` (vitest) pasa con 24 archivos y 535 pruebas; cubren lógica pura (parser, importadores, nav, EPG, QR y enlaces, grupos, identificador de aparato, configuración remota, lógica de la gestión LAN, AirPlay, ajustes, seguridad) y que `GUIA.md` coincide con el código (JSON de ejemplo, límites, nombres de botones).
+- `npm run build` (tsc estricto + vite) pasa y `npm run test` (vitest) pasa con 25 archivos y 549 pruebas; cubren lógica pura (parser, importadores, nav, EPG, QR y enlaces, grupos, identificador de aparato, configuración remota, lógica de la gestión LAN, AirPlay, ajustes, seguridad) y que `GUIA.md` coincide con el código (JSON de ejemplo, límites, nombres de botones).
 - La interfaz (modo TV con teclado y modo móvil) se ha revisado en el navegador integrado de la herramienta de desarrollo, con la CSP activa (ver `SECURITY.md`).
 
 **NO comprobado**

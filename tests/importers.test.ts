@@ -112,17 +112,18 @@ describe('isMixedContent', () => {
 describe('Xtream', () => {
   it('URL exacta con http por defecto', () => {
     expect(buildXtreamUrl({ host: 'srv.tv:8080', username: 'u', password: 'p' })).toBe(
-      'http://srv.tv:8080/get.php?username=u&password=p&type=m3u_plus&output=ts',
+      'http://srv.tv:8080/get.php?username=u&password=p&type=m3u_plus&output=m3u8',
     );
+    expect(buildXtreamUrl({ host: 'srv.tv:8080', username: 'u', password: 'p' }, 'ts')).toContain('output=ts');
   });
   it('limpia esquema, barras, ruta y respeta https', () => {
-    expect(buildXtreamUrl({ host: ' http://srv.tv:80/c/ ', username: 'u', password: 'p' })).toBe('http://srv.tv:80/get.php?username=u&password=p&type=m3u_plus&output=ts');
-    expect(buildXtreamUrl({ host: 'HTTPS://srv.tv/', username: 'u', password: 'p' })).toBe('https://srv.tv/get.php?username=u&password=p&type=m3u_plus&output=ts');
+    expect(buildXtreamUrl({ host: ' http://srv.tv:80/c/ ', username: 'u', password: 'p' })).toBe('http://srv.tv:80/get.php?username=u&password=p&type=m3u_plus&output=m3u8');
+    expect(buildXtreamUrl({ host: 'HTTPS://srv.tv/', username: 'u', password: 'p' })).toBe('https://srv.tv/get.php?username=u&password=p&type=m3u_plus&output=m3u8');
     expect(buildXtreamUrl({ host: '192.168.1.5:25461', username: 'u', password: 'p' })).toContain('http://192.168.1.5:25461/get.php');
   });
   it('codifica usuario y contraseña', () => {
     const u = buildXtreamUrl({ host: 'srv.tv', username: 'a b&c', password: 'p/ñ=#' });
-    expect(u).toBe('http://srv.tv/get.php?username=a%20b%26c&password=p%2F%C3%B1%3D%23&type=m3u_plus&output=ts');
+    expect(u).toBe('http://srv.tv/get.php?username=a%20b%26c&password=p%2F%C3%B1%3D%23&type=m3u_plus&output=m3u8');
     expect(parseXtreamUrl(u)).toEqual({ host: 'srv.tv', username: 'a b&c', password: 'p/ñ=#' });
   });
   it('rechaza datos incompletos o raros', () => {
@@ -338,7 +339,9 @@ describe('funciones de alto nivel (base en memoria)', () => {
     const f = vi.fn(() => Promise.resolve(resp(L1)));
     vi.stubGlobal('fetch', f);
     const r = await importFromXtream({ host: 'srv.tv:8080', username: 'u', password: 'p' });
-    expect((f.mock.calls[0] as unknown[])[0]).toBe('http://srv.tv:8080/get.php?username=u&password=p&type=m3u_plus&output=ts');
+    // la API no existe (el servidor falso responde M3U): cae a get.php con HLS
+    expect((f.mock.calls[0] as unknown[])[0]).toBe('http://srv.tv:8080/player_api.php?username=u&password=p');
+    expect((f.mock.calls[1] as unknown[])[0]).toBe('http://srv.tv:8080/get.php?username=u&password=p&type=m3u_plus&output=m3u8');
     expect(r.playlist.kind).toBe('xtream');
     expect(r.playlist.xtream).toEqual({ host: 'srv.tv:8080', username: 'u', password: 'p' });
     expect(r.playlist.sourceUrl).toBeUndefined();

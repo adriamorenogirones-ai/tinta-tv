@@ -81,6 +81,8 @@ export interface RemotePayload {
   a: 'remote';
   ru: string;
   n?: string;
+  /** Contraseña del archivo (opcional; solo si el usuario la incluye en el enlace desde el panel). Va en el fragmento #. */
+  rp?: string;
 }
 export type AnyPayload = TransferPayload | DirectedPayload | DevicePayload | RemotePayload;
 
@@ -383,6 +385,11 @@ export function validateV2(raw: unknown): DirectedPayload | DevicePayload | Remo
     if (typeof ru !== 'string' || !/^https:\/\//i.test(ru) || !isHttpUrl(ru, 2000)) return null;
     const out: RemotePayload = { v: 2, a: 'remote', ru };
     if (n !== undefined) out.n = n;
+    const rp = get('rp');
+    if (rp !== undefined) {
+      if (typeof rp !== 'string' || rp.length === 0 || rp.length > 200 || /[\u0000-\u001f\u007f]/.test(rp)) return null;
+      out.rp = rp;
+    }
     return out;
   }
   if (a !== 'add' && a !== 'update' && a !== 'remove') return null;

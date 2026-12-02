@@ -4319,3 +4319,19 @@ input[type='checkbox'] {
 .gp-hint-gap {
   margin: -8px 0 16px;
 }
+
+/* U19: contraseña del archivo (panel y Gestión a distancia) */
+.gp-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  cursor: pointer;
+}
+.gp-check input {
+  flex: none;
+}
+.rm-pw-state {
+  display: block;
+  margin: 4px 0 8px;
+}

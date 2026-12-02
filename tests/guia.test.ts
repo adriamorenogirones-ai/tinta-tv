@@ -90,6 +90,9 @@ describe('GUIA.md: límites y cifras coinciden con el código', () => {
 describe('GUIA.md: los nombres de botones y pantallas existen en la app', () => {
   const labels = [
     'Gestión a distancia',
+    'Contraseña del archivo',
+    'Guardar contraseña y comprobar',
+    'Quitar contraseña',
     'Abrir gestión a distancia',
     'Este aparato',
     'Copiar identificador',

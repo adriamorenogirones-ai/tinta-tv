@@ -41,6 +41,7 @@ import { getLists, reloadAll } from './state';
 import { getSettings, subscribe as subscribeSettings } from './settings';
 import { redactUrlsInText } from './security';
 import { isNativeApp, nativeGetText } from './nativeHttp';
+import { CryptoBoxError, MAX_PASSWORD_LENGTH, decryptText, isEncryptedText } from './cryptoBox';
 
 export const REMOTE_FORMAT_VERSION = 1;
 export const MAX_REMOTE_BYTES = 256 * 1024;
@@ -619,7 +620,7 @@ export function applyOps(ops: Op[], io: ApplyIO = realIO): Promise<ApplyResult> 
 
 /* ───────────────────────── Estado persistente y registro ───────────────────────── */
 
-export type StatusKind = 'none' | 'ok' | 'nochange' | 'error' | 'declined' | 'pending' | 'nosection';
+export type StatusKind = 'none' | 'ok' | 'nochange' | 'error' | 'declined' | 'pending' | 'nosection' | 'locked';
 
 export interface LogEntry {
   t: number;
@@ -640,7 +641,7 @@ export interface RemoteStatus {
 }
 
 export const STATE_KEY = 'canal.remote.state.v1';
-const KINDS: StatusKind[] = ['none', 'ok', 'nochange', 'error', 'declined', 'pending', 'nosection'];
+const KINDS: StatusKind[] = ['none', 'ok', 'nochange', 'error', 'declined', 'pending', 'nosection', 'locked'];
 
 function emptyStatus(): RemoteStatus {
   return { lastCheck: 0, lastKind: 'none', lastMessage: '', lastSummary: null, nextCheck: 0, lastHash: '', declinedHash: '', log: [], busy: false };
@@ -728,6 +729,63 @@ export function pushLog(kind: LogEntry['kind'], text: string, at: number = Date.
   const s = loadStatus();
   s.log.unshift({ t: at, kind, text: text.slice(0, 300) });
   if (s.log.length > MAX_LOG) s.log.length = MAX_LOG;
+}
+
+/* ───────────────────────── Contraseña del archivo (solo en este aparato) ───────────────────────── */
+
+/**
+ * Clave propia de localStorage, FUERA de los ajustes: las copias de seguridad exportan los ajustes y nunca deben llevar
+ * esta contraseña. No va al estado de la sincronización, ni al registro, ni a ningún mensaje.
+ */
+export const REMOTE_PW_KEY = 'canal.remote.pw.v1';
+let memPassword = '';
+
+function readStoredPassword(): string {
+  try {
+    const t = localStorage.getItem(REMOTE_PW_KEY);
+    return typeof t === 'string' && t.length <= MAX_PASSWORD_LENGTH ? t : '';
+  } catch (_e) {
+    return '';
+  }
+}
+
+export function getRemotePassword(): string {
+  return memPassword || readStoredPassword();
+}
+
+export function hasRemotePassword(): boolean {
+  return getRemotePassword() !== '';
+}
+
+/** Guarda la contraseña del archivo en este aparato (vacía = olvidarla). */
+export function setRemotePassword(pw: string): void {
+  const v = typeof pw === 'string' ? pw.slice(0, MAX_PASSWORD_LENGTH) : '';
+  memPassword = v;
+  try {
+    if (v === '') localStorage.removeItem(REMOTE_PW_KEY);
+    else localStorage.setItem(REMOTE_PW_KEY, v);
+  } catch (_e) {
+    /* sin almacenamiento: vive en memoria hasta cerrar la app */
+  }
+}
+
+export const MSG_LOCKED = 'El archivo está protegido: escribe la contraseña en Gestión a distancia.';
+export const MSG_WRONG_PASSWORD = 'La contraseña del archivo no es correcta: escríbela de nuevo en Gestión a distancia.';
+
+export type ResolvedText = { ok: true; text: string } | { ok: false; kind: 'locked' | 'error'; message: string };
+
+/** Texto en claro del archivo remoto: lo devuelve tal cual si no está cifrado, o lo descifra con la contraseña del aparato. */
+export function resolveRemoteText(text: string, password: string): Promise<ResolvedText> {
+  if (!isEncryptedText(text)) return Promise.resolve<ResolvedText>({ ok: true, text });
+  if (!password) return Promise.resolve<ResolvedText>({ ok: false, kind: 'locked', message: MSG_LOCKED });
+  return decryptText(text, password).then(
+    (plain): ResolvedText => ({ ok: true, text: plain }),
+    (e: unknown): ResolvedText => {
+      if (e instanceof CryptoBoxError && e.code === 'password') return { ok: false, kind: 'locked', message: MSG_WRONG_PASSWORD };
+      if (e instanceof CryptoBoxError) return { ok: false, kind: 'error', message: e.message };
+      return { ok: false, kind: 'error', message: 'No se ha podido descifrar el archivo.' };
+    },
+  );
 }
 
 /* ───────────────────────── Descarga ───────────────────────── */
@@ -892,11 +950,17 @@ export function checkRemoteNow(mode: CheckMode = 'manual'): Promise<void> {
     .then((text) => {
       const hash = hashText(text);
       const st = loadStatus();
-      if (mode === 'scheduled' && hash === st.lastHash && st.lastKind !== 'error' && st.lastKind !== 'pending') {
+      if (mode === 'scheduled' && hash === st.lastHash && st.lastKind !== 'error' && st.lastKind !== 'pending' && st.lastKind !== 'locked') {
         finishCheck('nochange', 'Sin cambios en el archivo.', null, 'info', null);
         return undefined;
       }
-      const parsed = parseRemoteConfig(text, device);
+      return resolveRemoteText(text, getRemotePassword()).then((res) => {
+      if (!res.ok) {
+        finishCheck(res.kind === 'locked' ? 'locked' : 'error', res.message, null, 'error', res.message);
+        if (mode === 'manual') say('Configuración remota: ' + res.message, 'error');
+        return undefined;
+      }
+      const parsed = parseRemoteConfig(res.text, device);
       if (!parsed.ok) {
         finishCheck('error', parsed.error, null, 'error', 'Archivo no válido: ' + parsed.error);
         say('Configuración remota: ' + parsed.error, 'error');
@@ -947,6 +1011,7 @@ export function checkRemoteNow(mode: CheckMode = 'manual'): Promise<void> {
           finishCheck('pending', 'Cambios pendientes de confirmar: ' + formatSummary(sum), sum, 'info', null);
         }
         return undefined;
+      });
       });
     })
     .then(

@@ -18,6 +18,8 @@ import {
   describeOps,
   formatSummary,
   getRemoteStatus,
+  hasRemotePassword,
+  setRemotePassword,
   planDirected,
   setRemoteHooks,
   startRemoteSync,
@@ -239,6 +241,12 @@ function handleRemotePayload(p: RemotePayload): void {
   }
   const current = getSettings().remoteUrl;
   if (current === chk.url) {
+    if (p.rp) {
+      setRemotePassword(p.rp);
+      toast('Contraseña del archivo guardada en este aparato. Comprobando…', { kind: 'success', duration: 3500 });
+      void checkRemoteNow('manual');
+      return;
+    }
     toast('Este aparato ya sigue ese archivo de configuración remota.', { kind: 'info', duration: 4500 });
     return;
   }
@@ -249,6 +257,7 @@ function handleRemotePayload(p: RemotePayload): void {
   body.appendChild(h('p', { class: 'dialog-text', text: 'Este enlace quiere que este aparato siga un archivo de configuración remota' + (p.n ? ' («' + p.n + '»)' : '') + '.' }));
   body.appendChild(h('p', { class: 'dialog-text', text: 'Servidor: ' + host }));
   if (current) body.appendChild(h('p', { class: 'hint', text: 'Sustituirá la dirección actual (' + (hostOfUrl(current) || 'otra') + ').' }));
+  if (p.rp) body.appendChild(h('p', { class: 'hint', text: 'El enlace lleva también la contraseña del archivo: se guardará en este aparato.' }));
   body.appendChild(h('p', { class: 'hint', text: 'Después, los cambios de listas del archivo se aplicarán en este aparato (con tu confirmación, si tienes activado ese ajuste). Confirma solo si reconoces el enlace.' }));
   openDialog({
     title: 'Seguir un archivo de configuración remota',
@@ -261,6 +270,7 @@ function handleRemotePayload(p: RemotePayload): void {
     onClose: (r) => {
       dialogBusy = false;
       if (r !== 'ok') return;
+      if (p.rp) setRemotePassword(p.rp);
       updateSettings({ remoteUrl: chk.url });
       toast('Configuración remota guardada. Comprobando…', { kind: 'success', duration: 3000 });
       void checkRemoteNow('manual');
@@ -338,6 +348,7 @@ const STATUS_LABEL: { [k: string]: string } = {
   declined: 'Cambios rechazados',
   pending: 'Cambios pendientes de confirmar',
   nosection: 'Sin sección para este aparato',
+  locked: 'Archivo protegido',
 };
 
 export function mountRemotePage(host: HTMLElement, app: AppContext): () => void {
@@ -521,6 +532,47 @@ export function mountRemotePage(host: HTMLElement, app: AppContext): () => void 
     runCheck();
   }
 
+  /* Contraseña del archivo (si está cifrado). Nunca se muestra ni se rellena el campo con la guardada. */
+  const pwInput = textInput('Contraseña del archivo', 'Contraseña del archivo', 'rm-pw', 'password');
+  pwInput.setAttribute('maxlength', '200');
+  const pwMsg = h('div', { class: 'msg-error set-msg', attrs: { role: 'alert' } });
+  const pwState = h('span', { class: 'hint rm-pw-state', attrs: { role: 'status' } });
+  const pwShow = btn('Mostrar', 'rm-pw-show', () => {
+    const show = pwInput.type === 'password';
+    pwInput.type = show ? 'text' : 'password';
+    pwShow.textContent = show ? 'Ocultar' : 'Mostrar';
+    pwShow.setAttribute('aria-pressed', show ? 'true' : 'false');
+  });
+  pwShow.setAttribute('aria-pressed', 'false');
+  const pwSave = btn('Guardar contraseña y comprobar', 'rm-pw-save', () => savePw(), 'btn-primary');
+  const pwClear = btn('Quitar contraseña', 'rm-pw-clear', () => {
+    setRemotePassword('');
+    pwInput.value = '';
+    pwMsg.textContent = '';
+    toast('Contraseña olvidada en este aparato', { kind: 'info', duration: 2200 });
+    paintStatus();
+  });
+  onEnter(pwInput, () => savePw());
+  pwInput.addEventListener('input', () => (pwMsg.textContent = ''));
+  function savePw(): void {
+    const v = pwInput.value;
+    if (v === '') {
+      pwMsg.textContent = 'Escribe la contraseña del archivo.';
+      pwInput.focus();
+      return;
+    }
+    if (!getSettings().remoteUrl) {
+      pwMsg.textContent = 'Primero escribe y guarda la dirección del archivo.';
+      urlInput.focus();
+      return;
+    }
+    setRemotePassword(v);
+    pwInput.value = '';
+    paintStatus();
+    toast('Contraseña guardada en este aparato. Comprobando…', { kind: 'info', duration: 2500 });
+    void checkRemoteNow('manual');
+  }
+
   const checkBtn = btn('Comprobar ahora', 'rm-check', () => runCheck());
   function runCheck(): void {
     if (!getSettings().remoteUrl) {
@@ -595,6 +647,10 @@ export function mountRemotePage(host: HTMLElement, app: AppContext): () => void 
     checkBtn.setAttribute('aria-disabled', s.busy ? 'true' : 'false');
     checkBtn.textContent = s.busy ? 'Comprobando…' : 'Comprobar ahora';
     clearUrlBtn.classList.toggle('hidden', !set.remoteUrl);
+    const hasPw = hasRemotePassword();
+    pwState.textContent = hasPw ? 'Hay una contraseña guardada en este aparato (no se muestra).' : 'Sin contraseña guardada: solo hace falta si el archivo está cifrado.';
+    pwInput.setAttribute('placeholder', hasPw ? 'Escribe otra para cambiarla' : 'Contraseña del archivo');
+    pwClear.classList.toggle('hidden', !hasPw);
 
     clear(statusBox);
     if (!set.remoteUrl) {
@@ -605,7 +661,7 @@ export function mountRemotePage(host: HTMLElement, app: AppContext): () => void 
       if (s.lastSummary) statusBox.appendChild(line('Resumen', formatSummary(s.lastSummary)));
       statusBox.appendChild(line('Próximo intento', s.nextCheck ? formatDate(s.nextCheck) : 'al guardar la dirección'));
     }
-    statusBox.classList.toggle('is-error', s.lastKind === 'error');
+    statusBox.classList.toggle('is-error', s.lastKind === 'error' || s.lastKind === 'locked');
 
     clear(logBox);
     if (s.log.length === 0) logBox.appendChild(h('li', { class: 'rm-log-empty', text: 'Aún no hay sucesos.' }));
@@ -625,6 +681,10 @@ export function mountRemotePage(host: HTMLElement, app: AppContext): () => void 
     field('Dirección https del archivo', urlInput, 'Vale Gist raw, GitHub raw, Dropbox (se convierte a dl=1) o cualquier https. Gist raw y GitHub raw permiten CORS, y Dropbox con dl=1 normalmente también; en la app Android la descarga no tiene CORS. GitHub puede tardar unos minutos en servir un cambio.'),
     urlMsg,
     h('div', { class: 'import-actions' }, saveUrlBtn, clearUrlBtn),
+    field('Contraseña del archivo', h('span', { class: 'gp-row' }, pwInput, pwShow), 'Solo si el archivo está cifrado (lo cifra el panel de control). Se guarda en este aparato y no entra en las copias de seguridad.'),
+    pwMsg,
+    pwState,
+    h('div', { class: 'import-actions' }, pwSave, pwClear),
     ctlRow('Pedir confirmación antes de aplicar', 'Activado: ves los cambios y decides. Desactivado: se aplican solos.', confirmSwitch, 'rm-confirm-label'),
     ctlRow('Comprobar cada', 'Entre 15 minutos y 6 horas. También al abrir la app.', intStepper),
     h('div', { class: 'import-actions' }, checkBtn),

@@ -180,7 +180,7 @@ describe('payload #cfg hostil', () => {
 describe('Credenciales Xtream', () => {
   it('la URL de importación codifica caracteres peligrosos en usuario y clave', () => {
     const u = buildXtreamUrl({ host: 'h.test:80', username: 'a&b=c', password: 'p#q?r' });
-    expect(u).toBe('http://h.test:80/get.php?username=a%26b%3Dc&password=p%23q%3Fr&type=m3u_plus&output=ts');
+    expect(u).toBe('http://h.test:80/get.php?username=a%26b%3Dc&password=p%23q%3Fr&type=m3u_plus&output=m3u8');
   });
 });
 

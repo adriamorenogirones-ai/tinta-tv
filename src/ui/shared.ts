@@ -106,6 +106,8 @@ export interface ImportResultLike {
   playlist: Playlist;
   report: ParseReport;
   usedFallback?: boolean;
+  /** Aviso opcional tras importar (p. ej. Xtream sin HLS). */
+  notice?: string;
 }
 
 export interface ImportJob {

@@ -15,6 +15,7 @@ import { MAX_DEVICE_NAME, WILDCARD_TARGET, formatDeviceId } from './device';
 import { MAX_GROUPS_HIDDEN, MAX_REMOTE_BYTES, MAX_REMOTE_LISTS, parseRemoteConfig, parseRemoteList } from './remoteConfig';
 import { buildTransferLink, isHttpUrl } from './qrPayload';
 import type { RemotePayload } from './qrPayload';
+import { CryptoBoxError, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, decryptText, encryptText, isEncryptedText } from './cryptoBox';
 
 export const GITHUB_API = 'https://api.github.com';
 export const GIST_FILE = 'tinta-tv.json';
@@ -74,8 +75,9 @@ export function rawGistUrl(user: string, id: string, file: string = GIST_FILE): 
 }
 
 /** Enlace que, abierto en un aparato, le pone `rawUrl` como configuración remota (con confirmación en el aparato). */
-export function deviceSetupLink(appUrl: string, rawUrl: string, label?: string): string | null {
+export function deviceSetupLink(appUrl: string, rawUrl: string, label?: string, password?: string): string | null {
   const payload: RemotePayload = { v: 2, a: 'remote', ru: rawUrl };
+  if (password) payload.rp = password;
   const n = (label || '').trim().slice(0, 60);
   if (n) payload.n = n;
   const t = buildTransferLink(appUrl, payload);
@@ -87,6 +89,8 @@ export function deviceSetupLink(appUrl: string, rawUrl: string, label?: string):
 export interface Credentials {
   token: string;
   gistId: string;
+  /** Contraseña del archivo; solo se guarda si el usuario marca «Recordar en este ordenador». */
+  password?: string;
 }
 
 interface StorageLike {
@@ -108,10 +112,12 @@ export function loadCredentials(store: StorageLike | null = defaultStorage()): C
     if (!store) return null;
     const t = store.getItem(CREDS_KEY);
     if (!t) return null;
-    const o = JSON.parse(t) as { token?: unknown; gistId?: unknown } | null;
+    const o = JSON.parse(t) as { token?: unknown; gistId?: unknown; password?: unknown } | null;
     if (!o || typeof o.token !== 'string' || typeof o.gistId !== 'string') return null;
     if (!isPlausibleToken(o.token) || !GIST_ID_RE.test(o.gistId)) return null;
-    return { token: o.token, gistId: o.gistId };
+    const c: Credentials = { token: o.token, gistId: o.gistId };
+    if (typeof o.password === 'string' && o.password.length > 0 && o.password.length <= MAX_PASSWORD_LENGTH) c.password = o.password;
+    return c;
   } catch (_e) {
     return null;
   }
@@ -121,7 +127,9 @@ export function loadCredentials(store: StorageLike | null = defaultStorage()): C
 export function saveCredentials(c: Credentials, store: StorageLike | null = defaultStorage()): boolean {
   try {
     if (!store) return false;
-    store.setItem(CREDS_KEY, JSON.stringify({ token: c.token, gistId: c.gistId }));
+    const o: { token: string; gistId: string; password?: string } = { token: c.token, gistId: c.gistId };
+    if (c.password) o.password = c.password;
+    store.setItem(CREDS_KEY, JSON.stringify(o));
     return true;
   } catch (_e) {
     return false;
@@ -134,6 +142,46 @@ export function forgetCredentials(store: StorageLike | null = defaultStorage()):
   } catch (_e) {
     /* nada que olvidar */
   }
+}
+
+/* ───────────────────────── Contraseña del archivo (cifrado) ───────────────────────── */
+
+export type PasswordCheck = { ok: true } | { ok: false; error: string };
+
+/** Requisitos de una contraseña NUEVA (al descifrar una existente no se exige longitud). */
+export function checkNewPassword(pw: string, confirm: string): PasswordCheck {
+  if (typeof pw !== 'string' || pw.length < MIN_PASSWORD_LENGTH) return { ok: false, error: 'La contraseña debe tener al menos ' + MIN_PASSWORD_LENGTH + ' caracteres.' };
+  if (pw.length > MAX_PASSWORD_LENGTH) return { ok: false, error: 'La contraseña es demasiado larga (máximo ' + MAX_PASSWORD_LENGTH + ' caracteres).' };
+  if (pw !== confirm) return { ok: false, error: 'Las dos contraseñas no coinciden.' };
+  return { ok: true };
+}
+
+export type OpenResult =
+  | { ok: true; plain: string; encrypted: boolean }
+  | { ok: false; reason: 'locked' | 'wrong' | 'error'; error: string };
+
+/**
+ * Convierte el texto del Gist en el JSON en claro: lo descifra si es un sobre cifrado (hace falta la contraseña) o lo
+ * devuelve tal cual si está en claro (`encrypted: false`: al guardar se cifrará).
+ */
+export function openFileText(text: string | null, password: string | null): Promise<OpenResult> {
+  if (text === null || !isEncryptedText(text)) return Promise.resolve<OpenResult>({ ok: true, plain: text || '', encrypted: false });
+  if (!password) return Promise.resolve<OpenResult>({ ok: false, reason: 'locked', error: 'El archivo está cifrado: escribe su contraseña.' });
+  return decryptText(text, password).then(
+    (plain): OpenResult => ({ ok: true, plain, encrypted: true }),
+    (e: unknown): OpenResult => {
+      if (e instanceof CryptoBoxError && e.code === 'password') return { ok: false, reason: 'wrong', error: 'La contraseña no es correcta, o el archivo está dañado.' };
+      return { ok: false, reason: 'error', error: e instanceof CryptoBoxError ? e.message : 'No se ha podido descifrar el archivo.' };
+    },
+  );
+}
+
+/** Cifra el JSON que se va a guardar. Lanza si el resultado no cabe en lo que aceptan los aparatos. */
+export function sealConfigText(plain: string, password: string): Promise<string> {
+  return encryptText(plain, password).then((env) => {
+    if (env.length > MAX_REMOTE_BYTES) throw new Error('El archivo cifrado es demasiado grande (máximo ' + Math.round(MAX_REMOTE_BYTES / 1024) + ' KB).');
+    return env;
+  });
 }
 
 /* ───────────────────────── Borrador editable ───────────────────────── */

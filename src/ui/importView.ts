@@ -337,8 +337,14 @@ export function mountImportPage(host: HTMLElement, app: AppContext): () => void 
     }
     showMsg(xMsg, '');
     run({
-      label: 'Descargando la lista del servidor…',
-      run: (signal) => importFromXtream({ host, username, password }, api.getName() || undefined, { signal }),
+      label: 'Conectando con el servidor…',
+      run: (signal) =>
+        importFromXtream({ host, username, password }, api.getName() || undefined, {
+          signal,
+          onProgress: (text) => {
+            if (!destroyed) progressText.textContent = text;
+          },
+        }),
     });
   }
 
@@ -548,6 +554,7 @@ export function mountImportPage(host: HTMLElement, app: AppContext): () => void 
       h('p', { class: 'import-list-name', text: res.playlist.name }),
       h('p', { class: 'msg-ok import-report', text: formatReport(rep) + (rep.duplicates > 0 ? ' (' + rep.duplicates + ' duplicados omitidos)' : '') }),
     );
+    if (res.notice) box.appendChild(h('div', { class: 'notice', text: res.notice }));
     if (res.usedFallback) {
       box.appendChild(
         h('div', { class: 'notice' }, 'No se pudo descargar la lista completa de iptv-org: se ha cargado la demostración básica de 10 canales incluida en la app. Puedes actualizarla desde Listas cuando tengas conexión.'),

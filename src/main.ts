@@ -17,7 +17,7 @@ import type { UiMode } from './platform';
 import { getSettings, subscribe as subscribeSettings } from './settings';
 import { exportAll } from './db';
 import type { Channel } from './types';
-import { getAllChannels, getLastChannel, getLists, getRecentChannels, getWarning, initState, subscribeState } from './state';
+import { getLists, getWarning, initState, subscribeState } from './state';
 import { captureFocus, clear, h, icon, restoreFocus, setFocusFallback } from './ui/dom';
 import type { FocusToken } from './ui/dom';
 import { toast } from './ui/toast';
@@ -463,12 +463,9 @@ function boot(): void {
         focusRoot();
         startRemote(app);
         startShell();
-        const consumed = consumeLaunchLink(app);
-        const last = getLastChannel();
-        if (!consumed && !fatal && getSettings().autoplayLast && last && getLists().length > 0) {
-          const rec = getRecentChannels();
-          openChannel(last, rec.indexOf(last) >= 0 ? rec : getAllChannels());
-        }
+        // Al abrir siempre se ve el inicio, sin reproducir nada. El último canal solo se pone en la vista previa
+        // al entrar en «TV en directo» (ajuste autoplayLast; ver tvLive.ts). Los enlaces de arranque siguen igual.
+        consumeLaunchLink(app);
       } catch (e) {
         showFatal(e);
       }

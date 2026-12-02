@@ -263,7 +263,7 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
     get: () => getSettings().autoplayLast,
     set: (v) => {
       updateSettings({ autoplayLast: v });
-      toast(v ? 'Se reproducirá el último canal al abrir' : 'No se reproducirá nada al abrir', { duration: 2000 });
+      toast(v ? 'Al entrar en TV en directo se pondrá el último canal' : 'La vista previa empezará vacía', { duration: 2000 });
     },
   });
   const retries = createStepper({
@@ -292,7 +292,7 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
       toast('Timeout de carga: ' + v + ' s', { duration: 1500 });
     },
   });
-  const autoplayRow = row('Reproducir el último canal al abrir', 'Al abrir la app empieza directamente el último canal visto.', (id) => {
+  const autoplayRow = row('Al entrar en TV en directo, poner el último canal en la vista previa', 'Solo en modo TV. Al abrir la app siempre se ve el inicio, sin reproducir nada.', (id) => {
     autoplay.el.setAttribute('aria-labelledby', id);
     return add(autoplay);
   });
@@ -582,6 +582,8 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
 
   function refreshAll(): void {
     for (let i = 0; i < controls.length; i++) controls[i].refresh();
+    // Sin vista previa (móvil) el ajuste no aplica: se oculta.
+    autoplayRow.classList.toggle('hidden', app.mode() !== 'tv');
     refreshUrl();
     refreshEpg();
   }

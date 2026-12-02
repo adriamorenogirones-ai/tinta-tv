@@ -72,6 +72,11 @@ function cleanText(s: string, max: number): string {
   return out.length > max ? out.slice(0, max).trim() : out;
 }
 
+/** Texto de un campo de canal: sin caracteres de control, recortado a `max`. Para importadores que no pasan por M3U. */
+export function cleanChannelText(s: string, max: number): string {
+  return cleanText(s, max);
+}
+
 export function normalizeText(s: string): string {
   return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 }
@@ -261,7 +266,7 @@ function isHttpUrl(s: string): boolean {
 }
 
 /** Logo válido: solo http(s) absoluta sin espacios; si no, vacío. */
-function safeLogo(s: string): string {
+export function safeLogo(s: string): string {
   if (!s || s.length > MAX_LOGO) return '';
   if (!isHttpUrl(s)) return '';
   for (let i = 0; i < s.length; i++) if (isWs(s.charCodeAt(i))) return '';

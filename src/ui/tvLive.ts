@@ -30,6 +30,7 @@ import {
   getGroupChannels,
   getGroups,
   getHiddenGroups,
+  getLastChannel,
   getRecentChannels,
   getSort,
   isCurrentChannel,
@@ -138,6 +139,7 @@ export function createTvLive(app: AppContext): LiveView {
   /** Vista previa: el único motor de vídeo de esta pantalla (null = no se ha usado aún). */
   let pv: Preview | null = null;
   let pvList: Channel[] = [];
+  let pvActiveId = (getActiveList() || { id: '' }).id;
   const nowLines = createNowLines();
 
   /* ---------------- cabecera ---------------- */
@@ -929,6 +931,23 @@ export function createTvLive(app: AppContext): LiveView {
     if (detailCh) previewPlay(detailCh);
   }
 
+  /** «TV en directo» → vista previa con el último canal visto y foco en su fila (sin pantalla completa). */
+  function playLastInPreview(): boolean {
+    const last = getLastChannel();
+    if (!last || chEl.classList.contains('hidden')) return false;
+    const items = chVl.getItems();
+    let idx = -1;
+    for (let i = 0; i < items.length; i++) {
+      if (sameChannel(items[i], last)) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx < 0 || !chVl.focusIndex(idx)) return false;
+    previewPlay(items[idx]);
+    return true;
+  }
+
   function openPageStop(id: string): void {
     stopPreview();
     app.openPage(id);
@@ -1052,7 +1071,13 @@ export function createTvLive(app: AppContext): LiveView {
       if (section === 'search') results = query.trim() ? searchChannels(query) : [];
       renderCenter(false);
     } else if (ev === 'active' || ev === 'lists') {
-      if (ev === 'active') stopPreview();
+      // Una actualización de la MISMA lista (p. ej. el archivo remoto) también avisa con 'active': la vista previa sigue.
+      if (ev === 'active') {
+        const al = getActiveList();
+        const id = al ? al.id : '';
+        if (id !== pvActiveId) stopPreview();
+        pvActiveId = id;
+      }
       if (hiddenView && getHiddenGroups().length === 0) {
         hiddenView = false;
         hiddenChannels = [];
@@ -1151,6 +1176,7 @@ export function createTvLive(app: AppContext): LiveView {
       }
       section = sec;
       render(false);
+      if (sec === 'all' && getSettings().autoplayLast && playLastInPreview()) return;
       focusFirstRow();
     },
     leave(): void {

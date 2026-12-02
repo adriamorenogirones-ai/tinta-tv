@@ -365,3 +365,24 @@ describe('saveGist', () => {
     expect(await kind(res(403, {}, { 'x-ratelimit-remaining': '0' }))).toBe('rate');
   });
 });
+
+describe('contraseña del archivo en enlaces y credenciales', () => {
+  it('el enlace de aparato lleva la contraseña solo si se pide, en el fragmento', () => {
+    const raw = rawGistUrl('adriamorenogirones-ai', ID);
+    const sin = deviceSetupLink('https://x.io/app/', raw, 'Salón') as string;
+    expect(parseAnyLink(sin)).toEqual({ v: 2, a: 'remote', ru: raw, n: 'Salón' });
+    const con = deviceSetupLink('https://x.io/app/', raw, 'Salón', 'clave-de-prueba-1') as string;
+    expect(con.indexOf('#cfg=')).toBeGreaterThan(0);
+    expect(con.split('#')[0]).not.toContain('clave');
+    expect(parseAnyLink(con)).toEqual({ v: 2, a: 'remote', ru: raw, n: 'Salón', rp: 'clave-de-prueba-1' });
+  });
+  it('credenciales: la contraseña solo se guarda si viene en el objeto', () => {
+    const s = mem();
+    const base = { token: 'ghp_' + 'b'.repeat(36), gistId: ID };
+    saveCredentials(base, s);
+    expect(loadCredentials(s)).toEqual(base);
+    expect(s.getItem('canal.panel.creds.v1')).not.toContain('password');
+    saveCredentials({ ...base, password: 'clave-de-prueba-1' }, s);
+    expect(loadCredentials(s)).toEqual({ ...base, password: 'clave-de-prueba-1' });
+  });
+});

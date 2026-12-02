@@ -236,7 +236,9 @@ export type ImportErrorKind =
   | 'mixed-content'
   | 'offline'
   | 'limit'
-  | 'invalid-url';
+  | 'invalid-url'
+  /** Credenciales incorrectas o cuenta caducada/desactivada (Xtream). */
+  | 'auth';
 
 /**
  * Error tipado de importación. Con target chrome49 las clases que extienden Error

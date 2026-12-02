@@ -6,17 +6,28 @@
  * de error, log ni almacenamiento ligero contiene URLs con usuario/contraseña.
  */
 import { MAX_LISTS, createImportError, isImportError } from './types';
-import type { ImportError, ImportErrorKind, ParseReport, Playlist, PlaylistKind, XtreamCreds } from './types';
+import type { ImportError, ImportErrorKind, ParseReport, ParsedChannel, Playlist, PlaylistKind, XtreamCreds } from './types';
 import { parseM3U, toChannels } from './parser';
 import { addPlaylistWithChannels, getPlaylists, replaceChannels } from './db';
 import { DEMO_M3U, DEMO_NAME, DEMO_URL, ensureDemoFallback, newListId, saveDemoFromText } from './demo';
 import { isNativeApp, nativeGetText } from './nativeHttp';
+import { buildApiUrl, buildGetPhpUrl, chooseExt, convertLiveStreams, isNotApiError, parseAccountInfo, parseCategories } from './xtream';
+import type { XtreamExt, XtreamTarget } from './xtream';
 
 export { DEMO_URL, ensureDemoFallback };
 
 /** Tamaño máximo aceptado para una descarga o un archivo (bytes). */
 export const MAX_IMPORT_BYTES = 60 * 1024 * 1024;
 export const DEFAULT_TIMEOUT_MS = 15000;
+/** Xtream: tamaño máximo de una respuesta JSON (get_live_streams de ~30.000 canales ocupa 8-15 MB). */
+export const XTREAM_MAX_BYTES = 40 * 1024 * 1024;
+/** Xtream: tiempo de conexión / respuesta de la cuenta. */
+export const XTREAM_CONNECT_MS = 20000;
+/** Xtream: tiempo total de las descargas grandes (canales, o get.php). */
+export const XTREAM_TOTAL_MS = 120000;
+const XTREAM_CATEGORIES_MS = 30000;
+const XTREAM_INFO_MAX_BYTES = 2 * 1024 * 1024;
+const XTREAM_CATEGORIES_MAX_BYTES = 8 * 1024 * 1024;
 export const DEMO_REMOTE_TIMEOUT_MS = 8000;
 
 export const MSG_CORS = 'Tu proveedor bloquea la descarga desde navegador: importa el archivo o pega el texto';
@@ -27,6 +38,8 @@ export interface ImportResult {
   report: ParseReport;
   /** Solo importDemo: true si se usó la lista embebida porque la remota falló. */
   usedFallback?: boolean;
+  /** Aviso para mostrar tras importar (p. ej. Xtream sin HLS o importado por get.php). */
+  notice?: string;
 }
 
 export type Alternative = 'file' | 'text' | 'retry' | 'xtream' | 'url';
@@ -36,12 +49,20 @@ export interface FetchTextOptions {
   timeoutMs?: number;
   /** Cancelación externa: rechaza con un Error de nombre 'AbortError' (no es un ImportError). */
   signal?: AbortSignal;
+  /** Tamaño máximo del cuerpo (bytes). Por defecto MAX_IMPORT_BYTES. */
+  maxBytes?: number;
+  /** Tiempo de conexión (solo HTTP nativo, que lo distingue del total). Por defecto, el total. */
+  connectTimeoutMs?: number;
+  /** Bytes recibidos hasta ahora (solo navegador; el HTTP nativo entrega el cuerpo de golpe). */
+  onBytes?: (bytes: number) => void;
 }
 
 export interface ImportOptions {
   name?: string;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Texto de progreso en castellano ("Descargando canales… 4,2 MB"). */
+  onProgress?: (text: string) => void;
 }
 
 /* ───────────────────────── Errores ───────────────────────── */
@@ -82,8 +103,8 @@ function httpError(status: number): ImportError {
   return createImportError('http', msg, status);
 }
 
-function tooBigError(): ImportError {
-  return createImportError('limit', 'El archivo es demasiado grande (máximo ' + Math.round(MAX_IMPORT_BYTES / (1024 * 1024)) + ' MB).');
+function tooBigError(max: number = MAX_IMPORT_BYTES): ImportError {
+  return createImportError('limit', 'El archivo es demasiado grande (máximo ' + Math.round(max / (1024 * 1024)) + ' MB).');
 }
 
 function offlineError(): ImportError {
@@ -117,6 +138,8 @@ export function alternativesFor(kind: ImportErrorKind): Alternative[] {
       return ['file', 'text'];
     case 'invalid-url':
       return ['url', 'file', 'text'];
+    case 'auth':
+      return ['xtream', 'url', 'file', 'text'];
     default:
       return ['retry', 'file', 'text'];
   }
@@ -145,6 +168,8 @@ export function errorHint(kind: ImportErrorKind): string {
       return 'Reduce el tamaño o borra listas que no uses.';
     case 'invalid-url':
       return 'Escribe una dirección completa, por ejemplo https://servidor.com/lista.m3u';
+    case 'auth':
+      return 'Comprueba el usuario y la contraseña, o consulta con tu proveedor si la suscripción sigue activa.';
     default:
       return '';
   }
@@ -372,11 +397,6 @@ function isDriveHost(url: string): boolean {
   return !!p && DRIVE_HOST_RE.test(p.host);
 }
 
-interface Downloaded {
-  text: string;
-  finalUrl: string;
-}
-
 function mapFetchError(e: unknown): Error {
   if (isImportError(e)) return e;
   if (e && typeof e === 'object' && (e as { name?: unknown }).name === 'AbortError') return e as Error;
@@ -384,12 +404,69 @@ function mapFetchError(e: unknown): Error {
   return createImportError('cors', MSG_CORS);
 }
 
-function download(url: string, ctrl: AbortController | null, timeoutMs: number): Promise<Downloaded> {
+interface DownloadExtra {
+  maxBytes: number;
+  connectMs: number;
+  onBytes?: (bytes: number) => void;
+  /** Conservar el objeto que entrega el HTTP nativo en vez de convertirlo a texto. */
+  wantData?: boolean;
+}
+
+interface Downloaded {
+  text: string;
+  finalUrl: string;
+  data?: unknown;
+}
+
+/** Lee el cuerpo por trozos (con progreso y tope de tamaño) o de golpe si el navegador no lo permite. */
+function readBody(res: Response, max: number, onBytes?: (bytes: number) => void): Promise<ArrayBuffer | Uint8Array> {
+  const body = res.body as { getReader?: () => { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(): unknown } } | null | undefined;
+  if (!onBytes || !body || typeof body.getReader !== 'function') {
+    return res.arrayBuffer().then((buf) => {
+      if (buf.byteLength > max) throw tooBigError(max);
+      if (onBytes) onBytes(buf.byteLength);
+      return buf;
+    });
+  }
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  const pump = (): Promise<ArrayBuffer | Uint8Array> =>
+    reader.read().then((r) => {
+      if (r.done) {
+        if (chunks.length === 1) return chunks[0];
+        const all = new Uint8Array(total);
+        let off = 0;
+        for (let i = 0; i < chunks.length; i++) {
+          all.set(chunks[i], off);
+          off += chunks[i].length;
+        }
+        chunks.length = 0;
+        return all;
+      }
+      const v = r.value as Uint8Array;
+      total += v.length;
+      if (total > max) {
+        try {
+          reader.cancel();
+        } catch (e) {
+          /* ya cancelado */
+        }
+        throw tooBigError(max);
+      }
+      chunks.push(v);
+      onBytes(total);
+      return pump();
+    });
+  return pump();
+}
+
+function download(url: string, ctrl: AbortController | null, timeoutMs: number, x: DownloadExtra): Promise<Downloaded> {
   if (isNativeApp()) {
-    return nativeGetText(url, timeoutMs).then((r) => {
+    return nativeGetText(url, timeoutMs, { connectTimeoutMs: x.connectMs, readTimeoutMs: timeoutMs, wantData: x.wantData }).then((r) => {
       if (r.status >= 400) throw httpError(r.status);
-      if (r.text.length > MAX_IMPORT_BYTES) throw tooBigError();
-      return { text: r.text, finalUrl: r.url };
+      if (r.text.length > x.maxBytes) throw tooBigError(x.maxBytes);
+      return { text: r.text, finalUrl: r.url, data: r.data };
     });
   }
   let req: Promise<Response>;
@@ -404,11 +481,8 @@ function download(url: string, ctrl: AbortController | null, timeoutMs: number):
     .then((res) => {
       if (!res.ok) throw httpError(res.status);
       const len = res.headers ? Number(res.headers.get('content-length')) : 0;
-      if (len > MAX_IMPORT_BYTES) throw tooBigError();
-      return res.arrayBuffer().then((buf) => {
-        if (buf.byteLength > MAX_IMPORT_BYTES) throw tooBigError();
-        return { text: decodeBytes(buf), finalUrl: res.url || url };
-      });
+      if (len > x.maxBytes) throw tooBigError(x.maxBytes);
+      return readBody(res, x.maxBytes, x.onBytes).then((buf) => ({ text: decodeBytes(buf), finalUrl: res.url || url }));
     })
     .catch((e) => {
       throw mapFetchError(e);
@@ -458,6 +532,40 @@ function withTimeout<T>(ms: number, signal: AbortSignal | undefined, start: (ctr
   });
 }
 
+function guardUrl(url: string): { target: string } | { error: Error } {
+  let target: string;
+  try {
+    target = prepareUrl(url);
+  } catch (e) {
+    return { error: e as Error };
+  }
+  if (isOffline()) return { error: offlineError() };
+  if (isMixedContent(target)) {
+    return {
+      error: createImportError(
+        'mixed-content',
+        'Esta página usa https y esa lista es http: el navegador bloquea la descarga. Usa un enlace https, importa el archivo, pega el texto o usa la app Android.',
+      ),
+    };
+  }
+  return { target };
+}
+
+function extraOf(opts: FetchTextOptions, timeoutMs: number, wantData: boolean): DownloadExtra {
+  const max = typeof opts.maxBytes === 'number' && opts.maxBytes > 0 ? opts.maxBytes : MAX_IMPORT_BYTES;
+  const c = typeof opts.connectTimeoutMs === 'number' && opts.connectTimeoutMs > 0 ? Math.min(opts.connectTimeoutMs, timeoutMs) : timeoutMs;
+  return { maxBytes: max, connectMs: c, onBytes: opts.onBytes, wantData };
+}
+
+function checkTextBody(d: Downloaded, target: string): string {
+  if (d.text.trim() === '') throw createImportError('empty', 'La dirección no devuelve ningún contenido.');
+  if (looksLikeHtml(d.text)) {
+    if (isDriveHost(target) || isDriveHost(d.finalUrl)) throw createImportError('drive-html', MSG_DRIVE_HTML);
+    throw createImportError('not-m3u', 'La dirección devuelve una página web, no un archivo de lista.');
+  }
+  return d.text;
+}
+
 /**
  * Descarga texto de una URL. Normaliza enlaces de nube, aplica timeout total, límite de tamaño y
  * decodifica UTF-8/latin1. Rechaza SIEMPRE con ImportError (salvo cancelación externa: AbortError).
@@ -465,28 +573,32 @@ function withTimeout<T>(ms: number, signal: AbortSignal | undefined, start: (ctr
  */
 export function fetchText(url: string, opts: FetchTextOptions = {}): Promise<string> {
   const timeoutMs = typeof opts.timeoutMs === 'number' && opts.timeoutMs > 0 ? opts.timeoutMs : DEFAULT_TIMEOUT_MS;
-  let target: string;
-  try {
-    target = prepareUrl(url);
-  } catch (e) {
-    return Promise.reject(e);
-  }
-  if (isOffline()) return Promise.reject(offlineError());
-  if (isMixedContent(target)) {
-    return Promise.reject(
-      createImportError(
-        'mixed-content',
-        'Esta página usa https y esa lista es http: el navegador bloquea la descarga. Usa un enlace https, importa el archivo, pega el texto o usa la app Android.',
-      ),
-    );
-  }
-  return withTimeout(timeoutMs, opts.signal, (ctrl) => download(target, ctrl, timeoutMs)).then((d) => {
-    if (d.text.trim() === '') throw createImportError('empty', 'La dirección no devuelve ningún contenido.');
-    if (looksLikeHtml(d.text)) {
-      if (isDriveHost(target) || isDriveHost(d.finalUrl)) throw createImportError('drive-html', MSG_DRIVE_HTML);
-      throw createImportError('not-m3u', 'La dirección devuelve una página web, no un archivo de lista.');
+  const g = guardUrl(url);
+  if ('error' in g) return Promise.reject(g.error);
+  const target = g.target;
+  const extra = extraOf(opts, timeoutMs, false);
+  return withTimeout(timeoutMs, opts.signal, (ctrl) => download(target, ctrl, timeoutMs, extra)).then((d) => checkTextBody(d, target));
+}
+
+/**
+ * Descarga y parsea JSON una sola vez (mismos tiempos, tope y errores que fetchText). En la app nativa
+ * CapacitorHttp ya entrega el JSON parseado (lo hace en Java según el Content-Type): se usa tal cual.
+ * Una respuesta que no es JSON rechaza con ImportError 'not-m3u'.
+ */
+export function fetchJson(url: string, opts: FetchTextOptions = {}): Promise<unknown> {
+  const timeoutMs = typeof opts.timeoutMs === 'number' && opts.timeoutMs > 0 ? opts.timeoutMs : DEFAULT_TIMEOUT_MS;
+  const g = guardUrl(url);
+  if ('error' in g) return Promise.reject(g.error);
+  const target = g.target;
+  const extra = extraOf(opts, timeoutMs, true);
+  return withTimeout(timeoutMs, opts.signal, (ctrl) => download(target, ctrl, timeoutMs, extra)).then((d) => {
+    if (d.data !== undefined) return d.data;
+    const text = checkTextBody(d, target);
+    try {
+      return JSON.parse(text) as unknown;
+    } catch (e) {
+      throw createImportError('not-m3u', 'El servidor no ha devuelto datos válidos.');
     }
-    return d.text;
   });
 }
 
@@ -507,13 +619,17 @@ function cleanXtreamHost(host: string): { scheme: 'http' | 'https'; hostPort: st
   return { scheme, hostPort: h };
 }
 
-/** URL exacta de importación Xtream. http por defecto; https solo si el usuario lo escribe. */
-export function buildXtreamUrl(creds: XtreamCreds): string {
+function xtreamTarget(creds: XtreamCreds): XtreamTarget {
   const h = cleanXtreamHost(creds.host);
   const user = (creds.username || '').trim();
   const pass = (creds.password || '').trim();
   if (user === '' || pass === '') throw createImportError('invalid-url', 'Faltan el usuario o la contraseña.');
-  return h.scheme + '://' + h.hostPort + '/get.php?username=' + encodeURIComponent(user) + '&password=' + encodeURIComponent(pass) + '&type=m3u_plus&output=ts';
+  return { scheme: h.scheme, hostPort: h.hostPort, username: user, password: pass };
+}
+
+/** URL de get.php (método clásico). http por defecto; https solo si el usuario lo escribe. Salida HLS por defecto. */
+export function buildXtreamUrl(creds: XtreamCreds, output: XtreamExt = 'm3u8'): string {
+  return buildGetPhpUrl(xtreamTarget(creds), output);
 }
 
 /** Inverso de buildXtreamUrl: null si la URL no es un get.php con usuario y contraseña. */
@@ -656,17 +772,184 @@ export function importFromUrl(url: string, opts: ImportOptions = {}): Promise<Im
     .then((text) => saveNewList(text, { name: cleanName(opts.name, hostOf(target) ? hostOf(target) + ' (URL)' : 'Lista'), kind: 'url', sourceUrl: target }));
 }
 
+/* ───────────────────────── Importación Xtream (API JSON, con caída a get.php) ───────────────────────── */
+
+interface XtreamLoaded {
+  channels: ParsedChannel[];
+  report: ParseReport;
+  notice?: string;
+}
+
+function mb(bytes: number): string {
+  return (Math.round(bytes / 104857.6) / 10).toFixed(1).replace('.', ',') + ' MB';
+}
+
+function isAbortErr(e: unknown): boolean {
+  return !!e && typeof e === 'object' && (e as { name?: unknown }).name === 'AbortError';
+}
+
+function xtreamTimeout(what: string, ms: number): ImportError {
+  return createImportError('timeout', what + ' (más de ' + Math.round(ms / 1000) + ' s). Comprueba la dirección y el puerto del servidor y tu conexión.');
+}
+
+/** Errores tras los que no sirve probar otro método: la causa es del servidor, de la red o de la cuenta. */
+function isHardXtreamError(e: unknown): boolean {
+  if (!isImportError(e)) return !isNotApiError(e);
+  return e.kind === 'auth' || e.kind === 'timeout' || e.kind === 'offline' || e.kind === 'cors' || e.kind === 'mixed-content' || e.kind === 'invalid-url' || e.kind === 'limit';
+}
+
+/** Mensaje claro cuando ya no hay más métodos que probar. Nunca incluye usuario, contraseña ni URL. */
+function blockedError(e: unknown): Error {
+  if (isImportError(e) && e.kind === 'http' && (e.status === 401 || e.status === 403)) {
+    return createImportError('auth', 'El servidor rechaza el acceso (error ' + e.status + '). Revisa el usuario y la contraseña, o puede que tu proveedor bloquee esta app.', e.status);
+  }
+  return e as Error;
+}
+
+function xtreamHardError(e: unknown, what: string, ms: number): Error {
+  if (isImportError(e) && e.kind === 'timeout') return xtreamTimeout(what, ms);
+  if (isImportError(e) && e.kind === 'limit') {
+    return createImportError('limit', 'La respuesta del servidor es demasiado grande (más de ' + Math.round(XTREAM_MAX_BYTES / (1024 * 1024)) + ' MB). Prueba con la lista M3U que te dé tu proveedor.');
+  }
+  return e as Error;
+}
+
+/** Método clásico: get.php en HLS y, si el servidor lo rechaza, en ts. */
+function loadXtreamGetPhp(t: XtreamTarget, opts: ImportOptions): Promise<XtreamLoaded> {
+  const outputs: XtreamExt[] = ['m3u8', 'ts'];
+  const total = typeof opts.timeoutMs === 'number' && opts.timeoutMs > 0 ? Math.max(opts.timeoutMs, XTREAM_TOTAL_MS) : XTREAM_TOTAL_MS;
+  const attempt = (i: number): Promise<XtreamLoaded> => {
+    const output = outputs[i];
+    if (opts.onProgress) opts.onProgress('Descargando la lista M3U del servidor…');
+    return fetchText(buildGetPhpUrl(t, output), {
+      timeoutMs: total,
+      connectTimeoutMs: XTREAM_CONNECT_MS,
+      signal: opts.signal,
+      onBytes: opts.onProgress ? (n) => opts.onProgress!('Descargando la lista M3U… ' + mb(n)) : undefined,
+    })
+      .then((text) => {
+        if (opts.onProgress) opts.onProgress('Procesando la lista…');
+        const parsed = parseOrFail(text);
+        const notice =
+          output === 'ts'
+            ? 'El servidor no ofrece listas HLS (.m3u8): los canales usan MPEG-TS (.ts), que puede no reproducirse en todos los dispositivos.'
+            : 'La API del servidor no está disponible: se ha importado con la lista M3U clásica.';
+        return { channels: parsed.channels, report: parsed.report, notice };
+      })
+      .catch((e: unknown) => {
+        if (isAbortErr(e)) throw e;
+        const retry = i + 1 < outputs.length && (!isImportError(e) || e.kind === 'http' || e.kind === 'not-m3u' || e.kind === 'empty');
+        if (retry) return attempt(i + 1);
+        if (isImportError(e) && e.kind === 'timeout') throw xtreamTimeout('El servidor tarda demasiado en enviar la lista', total);
+        if (isImportError(e) && e.kind === 'limit') throw xtreamHardError(e, '', total);
+        throw blockedError(e);
+      });
+  };
+  return attempt(0);
+}
+
+/**
+ * Carga los canales Xtream: 1) player_api.php (cuenta, categorías, canales en JSON, HLS);
+ * 2) si el servidor no tiene API o la bloquea, get.php con output=m3u8; 3) por último output=ts.
+ */
+function loadXtream(creds: XtreamCreds, opts: ImportOptions): Promise<XtreamLoaded> {
+  let t: XtreamTarget;
+  try {
+    t = xtreamTarget(creds);
+  } catch (e) {
+    return Promise.reject(e);
+  }
+  const say = (text: string): void => {
+    if (opts.onProgress) opts.onProgress(text);
+  };
+  const total = typeof opts.timeoutMs === 'number' && opts.timeoutMs > 0 ? Math.max(opts.timeoutMs, XTREAM_TOTAL_MS) : XTREAM_TOTAL_MS;
+  const fallback = (e: unknown): Promise<XtreamLoaded> => {
+    if (isAbortErr(e) || isHardXtreamError(e)) throw e;
+    return loadXtreamGetPhp(t, opts);
+  };
+
+  say('Conectando con el servidor…');
+  return fetchJson(buildApiUrl(t), { timeoutMs: XTREAM_CONNECT_MS, connectTimeoutMs: XTREAM_CONNECT_MS, maxBytes: XTREAM_INFO_MAX_BYTES, signal: opts.signal })
+    .then((info) => parseAccountInfo(info, Math.floor(Date.now() / 1000)))
+    .then(
+      (account) => {
+        say('Descargando categorías…');
+        return fetchJson(buildApiUrl(t, 'get_live_categories'), {
+          timeoutMs: XTREAM_CATEGORIES_MS,
+          connectTimeoutMs: XTREAM_CONNECT_MS,
+          maxBytes: XTREAM_CATEGORIES_MAX_BYTES,
+          signal: opts.signal,
+        }).then(
+          (c) => parseCategories(c),
+          (e: unknown) => {
+            if (isAbortErr(e)) throw e;
+            return parseCategories(null); // sin categorías los canales quedan sin grupo, pero se importan
+          },
+        ).then((cats) => {
+          say('Descargando canales…');
+          return fetchJson(buildApiUrl(t, 'get_live_streams'), {
+            timeoutMs: total,
+            connectTimeoutMs: XTREAM_CONNECT_MS,
+            maxBytes: XTREAM_MAX_BYTES,
+            signal: opts.signal,
+            onBytes: (n) => say('Descargando canales… ' + mb(n)),
+          }).then(
+            (streams) => {
+              const ext = chooseExt(account);
+              const n = Array.isArray(streams) ? streams.length : 0;
+              say('Procesando ' + n + (n === 1 ? ' canal…' : ' canales…'));
+              let conv: ReturnType<typeof convertLiveStreams>;
+              try {
+                conv = convertLiveStreams(streams, cats, t, ext);
+              } catch (e) {
+                return fallback(e);
+              }
+              if (conv.channels.length === 0) return loadXtreamGetPhp(t, opts);
+              const notice = ext === 'ts' ? 'El servidor solo permite MPEG-TS (.ts), no HLS (.m3u8): puede que algunos canales no se reproduzcan en este dispositivo.' : undefined;
+              return { channels: conv.channels, report: conv.report, notice };
+            },
+            (e: unknown) => {
+              if (isAbortErr(e)) throw e;
+              if (isImportError(e) && (e.kind === 'timeout' || e.kind === 'limit')) throw xtreamHardError(e, 'El servidor tarda demasiado en enviar los canales', total);
+              return fallback(e);
+            },
+          );
+        });
+      },
+      (e: unknown) => {
+        if (isAbortErr(e) || isAuthErr(e)) throw e;
+        if (isImportError(e) && e.kind === 'timeout') throw xtreamHardError(e, 'El servidor no responde', XTREAM_CONNECT_MS);
+        return fallback(e);
+      },
+    );
+}
+
+function isAuthErr(e: unknown): boolean {
+  return isImportError(e) && e.kind === 'auth';
+}
+
+function saveXtreamLoaded(loaded: XtreamLoaded, clean: XtreamCreds, name: string | undefined, fallbackName: string, opts: ImportOptions): Promise<ImportResult> {
+  if (opts.onProgress) opts.onProgress('Guardando la lista…');
+  return getPlaylists().then((lists) => {
+    const spec: NewListSpec = { name: cleanName(name, fallbackName), kind: 'xtream', xtream: clean };
+    return saveParsed({ channels: loaded.channels, report: loaded.report }, spec, uniqueName(spec.name, lists)).then((r) => {
+      if (loaded.notice) r.notice = loaded.notice;
+      return r;
+    });
+  });
+}
+
 export function importFromXtream(creds: XtreamCreds, name?: string, opts: ImportOptions = {}): Promise<ImportResult> {
-  let url: string;
+  let host: string;
   const clean: XtreamCreds = { host: (creds.host || '').trim(), username: (creds.username || '').trim(), password: (creds.password || '').trim() };
   try {
-    url = buildXtreamUrl(clean);
+    host = xtreamTarget(clean).hostPort;
   } catch (e) {
     return Promise.reject(e);
   }
   return assertCanAdd()
-    .then(() => fetchText(url, { timeoutMs: opts.timeoutMs, signal: opts.signal }))
-    .then((text) => saveNewList(text, { name: cleanName(name, cleanName(opts.name, hostOf(url) ? hostOf(url) + ' (Xtream)' : 'Xtream')), kind: 'xtream', xtream: clean }));
+    .then(() => loadXtream(clean, opts))
+    .then((loaded) => saveXtreamLoaded(loaded, clean, name, cleanName(opts.name, host.replace(/:\d+$/, '') + ' (Xtream)'), opts));
 }
 
 /**
@@ -696,16 +979,26 @@ export function importDemo(opts: { signal?: AbortSignal } = {}): Promise<ImportR
  */
 export function refreshList(playlist: Playlist, opts: ImportOptions = {}): Promise<ImportResult> {
   if (playlist.isDemo || playlist.kind === 'demo') return importDemo({ signal: opts.signal });
-  let url: string;
+  const finish = (loaded: XtreamLoaded): Promise<ImportResult> =>
+    replaceChannels(playlist.id, toChannels(playlist.id, loaded.channels)).then((saved) => {
+      const r: ImportResult = { playlist: saved, report: loaded.report };
+      if (loaded.notice) r.notice = loaded.notice;
+      return r;
+    });
+  let xt: XtreamCreds | null = null;
+  let url = '';
   try {
-    if (playlist.kind === 'xtream' && playlist.xtream) url = buildXtreamUrl(playlist.xtream);
-    else if (playlist.kind === 'url' && playlist.sourceUrl) url = prepareUrl(playlist.sourceUrl);
-    else {
+    if (playlist.kind === 'xtream' && playlist.xtream) xt = playlist.xtream;
+    else if (playlist.kind === 'url' && playlist.sourceUrl) {
+      url = prepareUrl(playlist.sourceUrl);
+      xt = parseXtreamUrl(url);
+    } else {
       throw createImportError('invalid-url', 'Esta lista se importó desde un archivo o texto y no se puede actualizar sola. Impórtala de nuevo.');
     }
   } catch (e) {
     return Promise.reject(e);
   }
+  if (xt) return loadXtream(xt, opts).then(finish);
   return fetchText(url, { timeoutMs: opts.timeoutMs, signal: opts.signal }).then((text) => {
     const parsed = parseOrFail(text);
     return replaceChannels(playlist.id, toChannels(playlist.id, parsed.channels)).then((saved) => ({ playlist: saved, report: parsed.report }));

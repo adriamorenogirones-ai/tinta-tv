@@ -25,7 +25,7 @@ Tinta TV es solo un reproductor. No incluye, vende ni enlaza contenido de pago. 
   1. enlaces y QR dirigidos a un aparato (añadir, modificar o borrar una lista);
   2. **configuración remota**: el aparato sigue un JSON https tuyo (Gist, GitHub raw, Dropbox...) y aplica altas, cambios y borrados;
   3. en el APK, **gestión desde el móvil** en la misma wifi (PIN de 6 dígitos, QR, 10 minutos);
-  4. **panel de control** (`https://USUARIO.github.io/tinta-tv/#panel`): edita desde el ordenador, con formularios, el Gist secreto que siguen los aparatos (API de GitHub con tu token clásico `gist`; sin servidor propio).
+  4. **panel de control** (`https://USUARIO.github.io/tinta-tv/#panel`): edita desde el ordenador, con formularios, el Gist secreto que siguen los aparatos (API de GitHub con tu token clásico `gist`; sin servidor propio). El archivo se guarda **cifrado con una contraseña** (AES-256-GCM + PBKDF2, `src/cryptoBox.ts`); cada aparato la guarda en Gestión a distancia.
 - Copia de seguridad `.json` (con o sin contraseñas) y exportación `.m3u`.
 - Modo TV (mando/D-pad, foco siempre visible): pantalla de inicio con mosaicos (TV en directo, Favoritos, Recientes, Guía, Listas, Gestión a distancia), «TV en directo» en tres columnas con vista previa de vídeo (OK reproduce en la vista previa, OK otra vez amplía reutilizando el mismo vídeo) y reproductor con banda ahora/siguiente, panel «Lista de canales» y teclado numérico; y modo móvil (táctil, safe-areas), tema oscuro «Tinta» y alto contraste.
 - PWA instalable con modo sin conexión para la interfaz, y APK de Android/Fire TV (Capacitor).
@@ -193,7 +193,7 @@ Comprobado aquí: validación y generación de la configuración (`tests/capConf
 - **CORS**: descargar una lista o guía por URL puede fallar en navegador/PWA si el proveedor no lo permite. La app ofrece entonces importar el archivo o pegar el texto. `<video>` nativo normalmente no sufre CORS; hls.js sí. En el APK las descargas usan HTTP nativo y no tienen este problema.
 - **USB en Fire TV**: el selector de archivos puede no ver unidades USB. En TV conviene usar URL/nube, pegar texto o QR.
 - **http dentro de https**: una PWA servida por HTTPS no puede reproducir streams `http://` (contenido mixto); la app lo detecta y lo explica. El APK sí los permite (con la web publicada dentro del APK, ver la sección anterior).
-- **Xtream**: se importa con `output=ts`; al reproducir una URL de forma Xtream `http(s)://host/[live/]user/pass/12345[.ts]` se prueba `.../live/user/pass/12345.m3u8`. Si falla, la app indica que el formato no está soportado.
+- **Xtream**: se importa por la API JSON del servidor (`player_api.php`: cuenta, categorías y canales en directo) y cada canal usa HLS: `http(s)://host/live/usuario/clave/ID.m3u8` (solo `.ts` si el servidor no ofrece m3u8, y se avisa). Tiempos: 20 s para conectar y hasta 120 s para descargar los canales (respuesta de hasta 40 MB), con progreso y botón Cancelar. Si el servidor no tiene API o la bloquea, se usa `get.php` con `output=m3u8` y, como último recurso, `output=ts`. Actualizar una lista Xtream sigue el mismo orden. Al reproducir una URL de forma Xtream `.ts` se prueba la `.m3u8` equivalente.
 - **DRM**: no soportado. Los formatos dependen del dispositivo (HLS nativo primero; hls.js solo si hay MSE).
 - Nube: enlaces directos de Dropbox (`dl=1`), GitHub raw o Google Drive de descarga directa; una página de login de Drive se detecta y se avisa.
 - En el APK no se descomprimen guías `.gz`: descomprímelas antes.

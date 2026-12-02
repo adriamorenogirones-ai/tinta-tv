@@ -2729,6 +2729,13 @@ html.mode-mobile,
   transform: none;
   box-shadow: none;
 }
+/* La regla genérica de foco TV ([tabindex]:focus → position: relative; z-index: 2) NO debe tocar el reproductor:
+   le quitaba el position: fixed y lo dejaba con 0 px de alto (el vídeo seguía sonando, invisible, con la lista encima). */
+.mode-tv .player:focus,
+.player:focus {
+  position: fixed;
+  z-index: 500;
+}
 /* Pestañas de Añadir lista: todas alcanzables; en pantallas estrechas se desplazan y la activa queda a la vista. */
 .import-tabs {
   position: relative;
@@ -3071,4 +3078,10 @@ input[type='checkbox'] {
 }
 .theme-contrast .row.is-active {
   border-color: var(--accent);
+}
+
+/* TV: el volumen se controla con el mando de la tele; sin botón de silencio ni barra de volumen en el reproductor. */
+.mode-tv .player-mute,
+.mode-tv .player-volume {
+  display: none;
 }

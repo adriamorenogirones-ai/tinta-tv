@@ -43,6 +43,8 @@ export interface PlayerView {
   handleKey(action: NavAction, ev: KeyboardEvent): boolean;
   /** Hook para nav.onMedia: true = tecla consumida. */
   handleMedia(action: MediaAction): boolean;
+  /** Atrás con el reproductor abierto: si los controles se ven, los oculta (true = consumido); si no, false (cerrar). */
+  handleBack(): boolean;
   getChannel(): Channel;
 }
 
@@ -150,7 +152,7 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   const muteIcon = icon('mute', { size: 28, class: 'hidden' });
   const muteBtn = h(
     'button',
-    { class: 'btn btn-icon', attrs: { type: 'button', 'aria-label': 'Silenciar' }, on: { click: () => toggleMute() } },
+    { class: 'btn btn-icon player-mute', attrs: { type: 'button', 'aria-label': 'Silenciar' }, on: { click: () => toggleMute() } },
     volIcon,
     muteIcon,
   );
@@ -500,6 +502,16 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     return false;
   }
 
+  function handleBack(): boolean {
+    if (destroyed || !uiVisible || statusActionsShown() || hasOpenDialog()) return false;
+    window.clearTimeout(hideTimer);
+    hideTimer = 0;
+    const ae = document.activeElement;
+    if (ae && ae !== el && el.contains(ae)) el.focus();
+    setVisible(false);
+    return true;
+  }
+
   function handleMedia(action: MediaAction): boolean {
     if (destroyed) return false;
     switch (action) {
@@ -664,5 +676,6 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     },
     handleKey,
     handleMedia,
+    handleBack,
   };
 }

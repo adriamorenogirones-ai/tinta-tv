@@ -231,6 +231,8 @@ function closePlayer(silent: boolean): void {
 
 function onBack(): boolean {
   if (playerView) {
+    // 1.ª pulsación: oculta los controles y deja solo la emisión; 2.ª: cierra el reproductor.
+    if (playerView.handleBack()) return true;
     closePlayer(false);
     return true;
   }

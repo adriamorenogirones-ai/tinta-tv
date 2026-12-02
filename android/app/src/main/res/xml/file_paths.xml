@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mínimo imprescindible: solo una subcarpeta de la caché privada. Nunca el almacenamiento externo completo. -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="canal_cache" path="shared/" />
+</paths>

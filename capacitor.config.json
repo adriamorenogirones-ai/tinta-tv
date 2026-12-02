@@ -1,0 +1,18 @@
+{
+  "appId": "app.tintatv.player",
+  "appName": "Tinta TV",
+  "webDir": "dist",
+  "backgroundColor": "#121212",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": false
+    }
+  }
+}

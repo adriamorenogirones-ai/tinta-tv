@@ -1,0 +1,64 @@
+# Publica Tinta TV (carpeta dist/) en GitHub Pages cada vez que se sube algo a la rama main.
+# Requisito único: en el repositorio, Settings -> Pages -> Source: "GitHub Actions".
+name: Publicar en GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Una sola publicación a la vez; si llega otra, la anterior en curso termina.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v5
+
+      # Vitest 5 exige Node >= 22.12 (Vite 8 acepta >= 20.19); "22" da la última 22.x.
+      - name: Preparar Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Configurar Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Pruebas
+        run: npm run test
+
+      # base_url es https://USUARIO.github.io/NOMBRE-REPO (sin barra final): se añade para que el QR apunte a la carpeta.
+      - name: Compilar
+        run: npm run build
+        env:
+          VITE_PUBLIC_URL: ${{ steps.pages.outputs.base_url }}/
+
+      - name: Subir el resultado
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  El HTTP sin cifrar es imprescindible: la mayoría de servidores IPTV solo ofrecen http://. Se permite explícitamente y, para
+  el tráfico https, solo se confía en las CA del sistema (no en las instaladas por el usuario, vector típico de MITM).
+  Se aplica en Android 7+ (API 24); en versiones anteriores rige android:usesCleartextTraffic del manifiesto.
+  En compilaciones de depuración se admiten también las CA del usuario (proxies de inspección).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
+</network-security-config>

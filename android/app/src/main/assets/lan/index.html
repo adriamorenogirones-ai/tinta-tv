@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Tinta TV · Listas desde el móvil</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+  <h1>Tinta TV</h1>
+  <p class="sub">Gestión de listas desde el móvil</p>
+  <p id="msg" class="msg" role="status" aria-live="polite" hidden></p>
+
+  <section id="login" class="card" hidden>
+    <h2>Escribe el PIN</h2>
+    <p class="muted">Es el número de 6 dígitos que se ve en la pantalla de la tele.</p>
+    <form id="loginForm" autocomplete="off">
+      <label for="pin">PIN</label>
+      <input id="pin" name="pin" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required>
+      <button type="submit" class="primary">Entrar</button>
+    </form>
+  </section>
+
+  <section id="main" hidden>
+    <div class="card">
+      <h2>Tus listas</h2>
+      <p id="count" class="muted"></p>
+      <ul id="lists" class="lists"></ul>
+      <p id="empty" class="muted" hidden>No hay ninguna lista todavía.</p>
+    </div>
+
+    <form id="editor" class="card" hidden autocomplete="off">
+      <h2 id="editorTitle"></h2>
+      <div id="gName" class="field">
+        <label for="eName">Nombre</label>
+        <input id="eName" type="text" maxlength="60" autocomplete="off">
+      </div>
+      <div id="gCred" class="field">
+        <label for="eHost">Servidor</label>
+        <input id="eHost" type="text" maxlength="200" placeholder="servidor.com:8080" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <label for="eUser">Usuario</label>
+        <input id="eUser" type="text" maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <label for="ePass">Contraseña</label>
+        <input id="ePass" type="password" maxlength="100" autocomplete="off">
+        <p class="muted">La contraseña viaja sin cifrar por tu wifi. Úsalo solo en una red de confianza.</p>
+      </div>
+      <div class="row">
+        <button type="submit" class="primary" id="editorOk">Guardar</button>
+        <button type="button" id="editorCancel">Cancelar</button>
+      </div>
+    </form>
+
+    <form id="addForm" class="card" autocomplete="off">
+      <h2>Añadir una lista</h2>
+      <label for="aType">Tipo</label>
+      <select id="aType">
+        <option value="url">Dirección (URL) de una lista M3U</option>
+        <option value="xtream">Servidor Xtream (servidor, usuario y contraseña)</option>
+      </select>
+      <label for="aName">Nombre (opcional)</label>
+      <input id="aName" type="text" maxlength="60" autocomplete="off">
+      <div id="aUrlBox">
+        <label for="aUrl">Dirección</label>
+        <input id="aUrl" type="text" inputmode="url" maxlength="2000" placeholder="https://…" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <div id="aXtBox" hidden>
+        <label for="aHost">Servidor</label>
+        <input id="aHost" type="text" maxlength="200" placeholder="servidor.com:8080" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <label for="aUser">Usuario</label>
+        <input id="aUser" type="text" maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <label for="aPass">Contraseña</label>
+        <input id="aPass" type="password" maxlength="100" autocomplete="off">
+        <p class="muted">La contraseña viaja sin cifrar por tu wifi. Úsalo solo en una red de confianza.</p>
+      </div>
+      <button type="submit" class="primary">Añadir</button>
+    </form>
+
+    <p class="muted foot">Cada cambio hay que aceptarlo en la tele, salvo que allí hayas marcado «Confiar en este móvil».</p>
+    <button type="button" id="logout" class="link">Salir</button>
+  </section>
+
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

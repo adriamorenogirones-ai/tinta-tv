@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      CSP por <meta> (la política va ANTES de cualquier script y estilo; en el APK Capacitor inserta su puente justo tras
+      <head>, es decir, antes de este meta, así que sigue funcionando sin 'unsafe-inline'). Justificación en SECURITY.md.
+      style-src 'self' basta: el código solo cambia estilos por CSSOM (element.style.x), que la CSP no bloquea; el modo dev
+      (vite.config.ts) añade 'unsafe-inline' únicamente porque Vite inyecta <style> en caliente.
+      img-src y connect-src sin data: ni blob: (nada de la app los usa: los logos son http(s), las descargas son enlaces blob: que no
+      pasan por CSP); media-src y worker-src conservan blob: para el MediaSource y el worker de hls.js.
+      img/media/connect en * porque los logos, streams, listas y guías pueden venir de cualquier servidor (http o https).
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src *; media-src * blob:; connect-src *; font-src 'self'; manifest-src 'self'; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#121212" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Tinta TV" />
+    <meta name="description" content="Tinta TV: reproductor de listas M3U local, sin cuentas ni telemetría." />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+    <title>Tinta TV</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

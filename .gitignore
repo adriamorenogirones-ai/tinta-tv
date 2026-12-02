@@ -1,0 +1,31 @@
+# Dependencias y resultado del build
+node_modules
+dist
+
+# Android (se generan al compilar o al ejecutar cap sync)
+android/app/build
+android/build
+android/.gradle
+android/local.properties
+android/app/src/main/assets/public
+android/capacitor-cordova-android-plugins/build
+.gradle
+*.apk
+*.aab
+
+# Claves de firma y secretos: nunca al repositorio
+*.keystore
+*.jks
+.env
+.env.*
+
+# Sistema, editores, registros y temporales
+.DS_Store
+*.local
+*.log
+npm-debug.log*
+*.tmp
+*.swp
+.idea
+.vscode
+coverage

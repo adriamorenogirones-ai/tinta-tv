@@ -1,0 +1,28 @@
+{
+  "name": "tinta-tv",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "apk": "npm run cap:sync && cd android && ./gradlew assembleDebug && echo \"APK: android/app/build/outputs/apk/debug/app-debug.apk\"",
+    "cap:config": "node scripts/cap-config.mjs",
+    "cap:sync": "node scripts/cap-config.mjs && npm run build && cap sync android",
+    "icons": "node scripts/gen-icons.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "6.2.4",
+    "@capacitor/core": "6.2.4",
+    "hls.js": "1.7.4",
+    "qrcode-generator": "2.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "6.2.4",
+    "typescript": "7.0.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}

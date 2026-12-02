@@ -72,7 +72,17 @@ export interface DevicePayload {
   i: string;
   n?: string;
 }
-export type AnyPayload = TransferPayload | DirectedPayload | DevicePayload;
+/**
+ * Enlace "sigue este archivo de configuración remota": lo genera el panel de control (ui/panelView.ts). Al abrirlo en
+ * un aparato, tras confirmarlo, deja `ru` (https) como su dirección de configuración remota. No lleva listas ni claves.
+ */
+export interface RemotePayload {
+  v: 2;
+  a: 'remote';
+  ru: string;
+  n?: string;
+}
+export type AnyPayload = TransferPayload | DirectedPayload | DevicePayload | RemotePayload;
 
 /* ───────────────────────── UTF-8 y base64url sin TextEncoder/btoa ───────────────────────── */
 
@@ -353,7 +363,7 @@ function optText(get: (k: string) => unknown, k: string, max: number): string | 
 }
 
 /** Valida un payload v2 (dirigido o de aparato). Copia solo los campos conocidos. null ante cualquier duda. */
-export function validateV2(raw: unknown): DirectedPayload | DevicePayload | null {
+export function validateV2(raw: unknown): DirectedPayload | DevicePayload | RemotePayload | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const get = ownGetter(raw);
   if (get('v') !== PAYLOAD_VERSION_2) return null;
@@ -364,6 +374,14 @@ export function validateV2(raw: unknown): DirectedPayload | DevicePayload | null
     const id = formatDeviceId(get('i'));
     if (!id) return null;
     const out: DevicePayload = { v: 2, a: 'device', i: id };
+    if (n !== undefined) out.n = n;
+    return out;
+  }
+  if (a === 'remote') {
+    const ru = get('ru');
+    // Solo https: el archivo remoto puede llevar contraseñas y no debe viajar sin cifrar.
+    if (typeof ru !== 'string' || !/^https:\/\//i.test(ru) || !isHttpUrl(ru, 2000)) return null;
+    const out: RemotePayload = { v: 2, a: 'remote', ru };
     if (n !== undefined) out.n = n;
     return out;
   }
@@ -437,7 +455,7 @@ export function validateAnyPayload(raw: unknown): AnyPayload | null {
 
 /** true si es un payload v2 dirigido (add/update/remove). */
 export function isDirected(p: AnyPayload | null): p is DirectedPayload {
-  return !!p && p.v === 2 && p.a !== 'device';
+  return !!p && p.v === 2 && p.a !== 'device' && p.a !== 'remote';
 }
 
 export function isDevicePayload(p: AnyPayload | null): p is DevicePayload {

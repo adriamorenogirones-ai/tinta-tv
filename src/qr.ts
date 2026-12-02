@@ -27,7 +27,7 @@ import {
   validatePayload,
   WARN_TOO_BIG,
 } from './qrPayload';
-import type { DevicePayload, DirectedPayload, HostScope, TransferPayload } from './qrPayload';
+import type { DevicePayload, DirectedPayload, HostScope, RemotePayload, TransferPayload } from './qrPayload';
 import { clear, h, icon } from './ui/dom';
 import { openDialog } from './ui/dialog';
 import { openImportPage, showImportError } from './ui/importView';
@@ -404,7 +404,7 @@ function offerImport(p: TransferPayload, app: AppContext): void {
 }
 
 /** U6: manejador de los enlaces v2 (dirigidos a un aparato / QR de aparato). Lo registra ui/remoteView.ts. */
-export type V2Handler = (payload: DirectedPayload | DevicePayload, app: AppContext) => void;
+export type V2Handler = (payload: DirectedPayload | DevicePayload | RemotePayload, app: AppContext) => void;
 let v2Handler: V2Handler | null = null;
 
 export function registerV2Handler(fn: V2Handler): void {

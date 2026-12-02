@@ -24,7 +24,8 @@ Tinta TV es solo un reproductor. No incluye, vende ni enlaza contenido de pago. 
 - **Identificador de aparato** (por ejemplo `K7QD-M2XP`) y **gestión a distancia sin servidor propio**:
   1. enlaces y QR dirigidos a un aparato (añadir, modificar o borrar una lista);
   2. **configuración remota**: el aparato sigue un JSON https tuyo (Gist, GitHub raw, Dropbox...) y aplica altas, cambios y borrados;
-  3. en el APK, **gestión desde el móvil** en la misma wifi (PIN de 6 dígitos, QR, 10 minutos).
+  3. en el APK, **gestión desde el móvil** en la misma wifi (PIN de 6 dígitos, QR, 10 minutos);
+  4. **panel de control** (`https://USUARIO.github.io/tinta-tv/#panel`): edita desde el ordenador, con formularios, el Gist secreto que siguen los aparatos (API de GitHub con tu token clásico `gist`; sin servidor propio).
 - Copia de seguridad `.json` (con o sin contraseñas) y exportación `.m3u`.
 - Modo TV (mando/D-pad, foco siempre visible): pantalla de inicio con mosaicos (TV en directo, Favoritos, Recientes, Guía, Listas, Gestión a distancia), «TV en directo» en tres columnas con vista previa de vídeo (OK reproduce en la vista previa, OK otra vez amplía reutilizando el mismo vídeo) y reproductor con banda ahora/siguiente, panel «Lista de canales» y teclado numérico; y modo móvil (táctil, safe-areas), tema oscuro «Tinta» y alto contraste.
 - PWA instalable con modo sin conexión para la interfaz, y APK de Android/Fire TV (Capacitor).
@@ -267,6 +268,15 @@ android/                   Proyecto Android generado por Capacitor y configurado
 - `src/qrPayload.ts`: enlaces `#cfg=` (v1: traspaso; v2: dirigidos, `add | update | remove | device`), tope de 1.500 caracteres codificados.
 - `src/remoteConfig.ts`: formato JSON `{"canal":1,"devices":{"ID":{"lists":[…]},"*":{…}}}` (máx. 256 KB, 10 listas por sección, `ref` de 1 a 40 caracteres), plan de cambios idempotente (solo se borran listas con `remoteRef` y origen `config`), comprobación al abrir y cada 15 a 360 min (60 por defecto), confirmación activable.
 - `src/ui/remoteView.ts`: pantalla **Gestión a distancia** (id `remote`), a la que se llega desde **Listas** o **Ajustes**.
+
+### Panel de control (`#panel`)
+
+- Misma app, otra pantalla: si la dirección lleva `#panel` (o `?panel`), `src/main.ts` monta `src/ui/panelView.ts` en vez de la app (sin listas, reproductor ni sincronización) y sigue siendo un único bundle IIFE.
+- `src/gistPanel.ts` (lógica pura, con tests): id/URL de Gist, borrador editable <-> JSON, validación con los mismos validadores que usan los aparatos (`parseRemoteConfig`), detección de cambios ajenos, cliente de la API con transporte inyectable y errores en castellano. Cada sección admite una clave informativa `label` (nombre del aparato) que los aparatos ignoran.
+- Conexión: token clásico con permiso `gist` + id o URL del Gist, guardados solo en `localStorage` de ese navegador (`canal.panel.creds.v1`; **Olvidar este ordenador** los borra). El token solo se envía a `https://api.github.com` (`GET` y `PATCH /gists/{id}`).
+- Guardar relee el archivo antes de escribir; si cambió desde la carga, avisa y ofrece recargar.
+- Conectar un aparato: enlace/QR `#cfg=` v2 con acción `remote` (solo `https`; el aparato pide confirmación y deja la URL raw en su configuración remota) o escribir la URL raw a mano.
+- Qué no se ha probado: la API real de GitHub (las pruebas y la comprobación en navegador usan un transporte simulado).
 
 ### Gestionar listas desde el móvil (solo APK de Android / Fire TV)
 

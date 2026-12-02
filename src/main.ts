@@ -27,6 +27,8 @@ import { createWelcome, isAbort, mountImportPage } from './ui/importView';
 import type { Welcome } from './ui/importView';
 import { mountListsPage } from './ui/listsView';
 import { startRemote } from './ui/remoteView';
+import { mountPanel } from './ui/panelView';
+import { isPanelRoute } from './gistPanel';
 import { consumeLaunchLink, getPage, getShellFactory, installKeyHooks, registerPage, truncate } from './ui/shared';
 import type { AppContext, EngineLoan, Shell } from './ui/shared';
 import './ui/tv';
@@ -474,8 +476,28 @@ window.addEventListener('unhandledrejection', (ev: PromiseRejectionEvent) => {
   onGlobalError(ev.reason);
 });
 
+/** Panel de control (#panel): otra pantalla de la misma app, sin arrancar listas, reproductor ni sincronización. */
+function bootPanel(): void {
+  const el = document.getElementById('app');
+  if (!el) throw new Error('Falta el contenedor #app.');
+  el.classList.add('app');
+  const s = getSettings();
+  applyRootClasses('mobile', s.theme, s.fontSize);
+  document.title = 'Panel de control · Tinta TV';
+  mountPanel(el);
+  window.addEventListener('hashchange', () => {
+    if (!isPanelRoute(location.hash, location.search)) location.reload();
+  });
+}
+
 try {
-  boot();
+  if (isPanelRoute(location.hash, location.search)) bootPanel();
+  else {
+    boot();
+    window.addEventListener('hashchange', () => {
+      if (isPanelRoute(location.hash, location.search)) location.reload();
+    });
+  }
 } catch (e) {
   const root = document.getElementById('app');
   if (root) {

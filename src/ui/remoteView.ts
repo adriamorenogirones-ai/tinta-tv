@@ -25,8 +25,8 @@ import {
   summarizeOps,
 } from '../remoteConfig';
 import type { CheckMode, ConfirmAnswer, LogEntry, Plan, RemoteStatus } from '../remoteConfig';
-import { WARN_TOO_BIG, buildTransferLink, validateAnyPayload } from '../qrPayload';
-import type { DevicePayload, DirectedPayload } from '../qrPayload';
+import { WARN_TOO_BIG, buildTransferLink, hostOfUrl, validateAnyPayload } from '../qrPayload';
+import type { DevicePayload, DirectedPayload, RemotePayload } from '../qrPayload';
 import { buildQrMatrix, copyText, getPublicAppUrl, registerV2Handler, renderQrCanvas, showLinkDialog } from '../qr';
 import { clearLanTrust, getLanState, lanSupported, startLan, stopLan, subscribeLan } from '../lanManager';
 import { formatPin, formatRemaining } from '../lanLogic';
@@ -230,8 +230,47 @@ function handleDirected(p: DirectedPayload, app: AppContext): void {
   });
 }
 
+/** Enlace del panel de control: deja puesta la dirección del archivo de configuración remota, tras confirmarlo. */
+function handleRemotePayload(p: RemotePayload): void {
+  const chk = checkRemoteUrl(p.ru);
+  if (!chk.ok || !/^https:/i.test(chk.url)) {
+    infoDialog('No se puede aplicar el enlace', ['La dirección del archivo no es válida o no es https.'], 'No se ha cambiado nada.');
+    return;
+  }
+  const current = getSettings().remoteUrl;
+  if (current === chk.url) {
+    toast('Este aparato ya sigue ese archivo de configuración remota.', { kind: 'info', duration: 4500 });
+    return;
+  }
+  if (dialogBusy) return;
+  dialogBusy = true;
+  const host = hostOfUrl(chk.url) || 'servidor desconocido';
+  const body = h('div', null);
+  body.appendChild(h('p', { class: 'dialog-text', text: 'Este enlace quiere que este aparato siga un archivo de configuración remota' + (p.n ? ' («' + p.n + '»)' : '') + '.' }));
+  body.appendChild(h('p', { class: 'dialog-text', text: 'Servidor: ' + host }));
+  if (current) body.appendChild(h('p', { class: 'hint', text: 'Sustituirá la dirección actual (' + (hostOfUrl(current) || 'otra') + ').' }));
+  body.appendChild(h('p', { class: 'hint', text: 'Después, los cambios de listas del archivo se aplicarán en este aparato (con tu confirmación, si tienes activado ese ajuste). Confirma solo si reconoces el enlace.' }));
+  openDialog({
+    title: 'Seguir un archivo de configuración remota',
+    body,
+    className: 'dialog-wide',
+    buttons: [
+      { label: 'Cancelar', value: 'cancel' },
+      { label: 'Seguir este archivo', value: 'ok', kind: 'primary', autofocus: true },
+    ],
+    onClose: (r) => {
+      dialogBusy = false;
+      if (r !== 'ok') return;
+      updateSettings({ remoteUrl: chk.url });
+      toast('Configuración remota guardada. Comprobando…', { kind: 'success', duration: 3000 });
+      void checkRemoteNow('manual');
+    },
+  });
+}
+
 registerV2Handler((p, app) => {
   if (p.a === 'device') handleDevicePayload(p, app);
+  else if (p.a === 'remote') handleRemotePayload(p);
   else handleDirected(p, app);
 });
 
@@ -746,7 +785,7 @@ export function mountRemotePage(host: HTMLElement, app: AppContext): () => void 
       }
     }
     const payload = validateAnyPayload(raw);
-    if (!payload || payload.v !== 2 || payload.a === 'device') {
+    if (!payload || payload.v !== 2 || payload.a === 'device' || payload.a === 'remote') {
       let why = 'Revisa los datos del enlace.';
       if (act === 'add') why = kind === 'url' ? 'Escribe una dirección http:// o https:// válida para la lista.' : 'Revisa el servidor (servidor.com:8080), el usuario y la contraseña.';
       else if (!ref && !gMatchUrl.value.trim() && !(gMatchHost.value.trim() && gMatchUser.value.trim())) why = 'Indica qué lista: su referencia, su URL actual, o su servidor y usuario actuales.';

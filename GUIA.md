@@ -122,7 +122,7 @@ Una lista grande puede traer cientos de grupos que no quieres. Quitarlos hace qu
 
 ## 4. Listas a distancia, sin tocar el aparato
 
-Escribir direcciones y contraseñas con el mando es un suplicio. Tinta TV ofrece **tres caminos** para añadir, cambiar o borrar listas desde otro sitio. Todos están en la pantalla **Gestión a distancia**:
+Escribir direcciones y contraseñas con el mando es un suplicio. Tinta TV ofrece **tres caminos** (más un panel para el ordenador, al final) para añadir, cambiar o borrar listas desde otro sitio. Todos están en la pantalla **Gestión a distancia**:
 
 - Tele o móvil: **Listas > Gestión a distancia**, o **Ajustes > Abrir gestión a distancia**.
 
@@ -276,12 +276,31 @@ Se apaga con **Detener**, al salir de la pantalla o de la app y, en cualquier ca
 
 **Aviso:** esta conexión **no va cifrada** (es `http`). Cualquiera que esté en tu wifi podría ver el PIN y lo que escribas. Úsala solo en tu wifi de casa y detenla al terminar.
 
+### Gestionar las listas desde el ordenador
+
+**Cuándo usarlo:** tienes varios aparatos y quieres **editar sus listas en una pantalla grande**, con formularios, sin escribir JSON a mano. Es el camino b) con un panel encima: no hay servidor propio, el panel lee y escribe **tu Gist secreto** con la API de GitHub y los aparatos siguen ese archivo como siempre.
+
+1. **Crea el Gist** una vez (ver «Paso 1» del camino b); el archivo se llama `tinta-tv.json`.
+2. **Crea un token clásico de GitHub**: abre <https://github.com/settings/tokens/new>, ponle un nombre («Tinta TV panel»), elige la caducidad que prefieras y marca **solo** el permiso `gist`. Pulsa **Generate token** y copia el texto (empieza por `ghp_`; GitHub solo lo enseña una vez).
+3. **Abre el panel** en el ordenador: `https://TU-USUARIO.github.io/tinta-tv/#panel` (la dirección de tu web publicada seguida de `#panel`). En el móvil también funciona.
+4. Pega **el token** y **el id o el enlace del Gist** y pulsa **Conectar**. El panel guarda las dos cosas **solo en ese navegador**; **Olvidar este ordenador** las borra.
+5. Añade un **aparato** con su código (el de **Gestión a distancia > Este aparato**) y, si quieres, un nombre. Hay una entrada especial, **Todos los aparatos**, con listas que reciben todos.
+6. Dentro de cada aparato: **Añadir lista M3U** (URL) o **Añadir lista Xtream** (servidor con `http://` o `https://` y puerto opcional, usuario y contraseña con botón **Mostrar**). Puedes renombrar y quitar listas. En **Opciones avanzadas** están los grupos ocultos y la referencia estable (se genera sola; no la cambies si la lista ya está en un aparato).
+7. Pulsa **Guardar cambios**. Antes de escribir, el panel vuelve a leer el archivo: si alguien lo cambió desde que lo cargaste, **no guarda** y te ofrece recargar. Tras guardar, **los aparatos lo aplicarán al abrir la app o en su próxima comprobación (hasta 1 h; el enlace tarda hasta 5 min en actualizarse)**.
+
+**Conectar un aparato nuevo.** En el panel, elige el aparato y mira **Conectar este aparato**: hay un **QR** y un enlace. Ábrelos en ese aparato (o escanea el QR con él): te pedirá confirmación y dejará puesta la dirección del archivo en su **Configuración remota**. Si el aparato es una tele sin teclado, el panel muestra la **dirección grande** para escribirla a mano en **Ajustes > Gestión a distancia > Configuración remota**.
+
+**Si algo falla**, el panel lo dice en castellano: token incorrecto o caducado, token sin el permiso `gist`, Gist no encontrado, sin conexión con GitHub, o límite de peticiones (espera unos minutos).
+
+**Aviso honesto:** un Gist «secreto» no está listado, pero **quien tenga su enlace (incluido el «raw» que siguen los aparatos) puede leerlo**, y ahí están las **contraseñas** de tus listas Xtream. No compartas ese enlace. El token da acceso a tus Gists: no lo pegues en ningún otro sitio y usa una caducidad corta si el ordenador no es solo tuyo.
+
 ### ¿Cuál elijo?
 
 | Quiero… | Camino |
 | --- | --- |
 | Un cambio suelto y ya, en un móvil | a) enlace o QR |
-| Mantener las listas de varios aparatos al día | b) archivo (Gist) |
+| Mantener las listas de varios aparatos al día | b) archivo (Gist), o el panel del ordenador |
+| Editar las listas de todos los aparatos desde el ordenador, con formularios | panel de control (`#panel`) |
 | Corregir algo en el Fire TV, estando en casa | c) desde el móvil, o b) |
 | Cambiar un aparato que está en otra casa | b) archivo (Gist) |
 

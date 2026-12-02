@@ -13,6 +13,8 @@
  *       "K7QD-M2XP": { "lists": [ { "ref": "casa", "name": "Casa", "type": "url", "url": "https://…/lista.m3u" },
  *                                 { "ref": "tv2", "name": "Xtream", "type": "xtream", "host": "srv.com:8080",
  *                                   "username": "u", "password": "p", "groupsHidden": ["Adultos"] } ] },
+ *       // Cada sección admite además claves informativas que se IGNORAN (p. ej. "label": "Tele del salón", que escribe el
+ *       // panel de control para reconocer los aparatos).
  *       "*": { "lists": [ … ] }          // opcional: para todos los aparatos
  *     }
  *   }
@@ -159,7 +161,7 @@ export function hashText(s: string): string {
 
 /* ───────────────────────── Validación del JSON remoto ───────────────────────── */
 
-function parseRemoteList(raw: unknown, where: string): { ok: true; list: RemoteList } | { ok: false; error: string } {
+export function parseRemoteList(raw: unknown, where: string): { ok: true; list: RemoteList } | { ok: false; error: string } {
   if (!isPlainObject(raw)) return { ok: false, error: where + ': no es un objeto.' };
   const ref = own(raw, 'ref');
   if (typeof ref !== 'string' || !/^[A-Za-z0-9._-]{1,40}$/.test(ref)) return { ok: false, error: where + ': "ref" debe tener de 1 a 40 caracteres (letras, números, punto, guion o guion bajo).' };

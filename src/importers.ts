@@ -161,7 +161,7 @@ export function errorHint(kind: ImportErrorKind): string {
     case 'empty':
       return 'Prueba con otro archivo o pega el contenido de la lista.';
     case 'mixed-content':
-      return 'Usa la versión https del enlace, importa el archivo, pega el texto o usa la app Android.';
+      return 'Pide a tu proveedor una dirección https, o usa esta lista en la app de Android / Fire TV.';
     case 'offline':
       return 'Cuando vuelva la conexión podrás reintentarlo.';
     case 'limit':
@@ -544,7 +544,7 @@ function guardUrl(url: string): { target: string } | { error: Error } {
     return {
       error: createImportError(
         'mixed-content',
-        'Esta página usa https y esa lista es http: el navegador bloquea la descarga. Usa un enlace https, importa el archivo, pega el texto o usa la app Android.',
+        'Esta página usa https y esa lista es http: el navegador (Safari, Chrome…) bloquea la descarga y también los vídeos http.',
       ),
     };
   }

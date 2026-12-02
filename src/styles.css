@@ -2721,16 +2721,13 @@ html.mode-mobile,
   }
 }
 
-/* T8 (QA): con los controles ocultos el foco está en el propio reproductor; marco fino visible (inset, sin escala). */
+/* Con los controles ocultos el foco está en el propio reproductor: sin marco ni escala en ningún modo,
+   la imagen queda limpia (OK o izquierda/derecha del mando vuelven a mostrar los controles). */
 .mode-tv .player.hide-ui:focus,
 .player.hide-ui:focus {
   -webkit-transform: none;
   transform: none;
-}
-/* El vídeo se pinta encima del marco del contenedor: el aro va en la capa de interfaz (sobre el vídeo).
-   Solo en TV (mando): en móvil el foco es programático y el marco blanco se veía en el borde de la pantalla. */
-.mode-tv .player.hide-ui:focus .player-ui {
-  box-shadow: inset 0 0 0 4px var(--focus);
+  box-shadow: none;
 }
 /* Pestañas de Añadir lista: todas alcanzables; en pantallas estrechas se desplazan y la activa queda a la vista. */
 .import-tabs {

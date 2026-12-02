@@ -560,7 +560,10 @@ function send(transport: Transport, req: HttpRequest): Promise<{ ok: true; res: 
 function parseScopes(headers: { [k: string]: string }): string[] | null {
   const v = headers['x-oauth-scopes'];
   if (typeof v !== 'string') return null;
-  return v.split(',').map((x) => x.trim()).filter((x) => x !== '');
+  const list = v.split(',').map((x) => x.trim()).filter((x) => x !== '');
+  // Los tokens «fine-grained» (github_pat_…) devuelven la cabecera vacía: no se puede saber el permiso aquí;
+  // si no puede escribir en Gists, el guardado (PATCH) dará el error.
+  return list.length ? list : null;
 }
 
 /** GET /gists/{id}: valida a la vez el token, el permiso y el Gist, y devuelve el contenido del archivo. */

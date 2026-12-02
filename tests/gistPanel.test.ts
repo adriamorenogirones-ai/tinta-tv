@@ -329,6 +329,9 @@ describe('loadGist', () => {
     expect((await e(res(403, { message: 'API rate limit exceeded' }, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 600) }))).kind).toBe('rate');
     expect((await e(res(429, {}))).kind).toBe('rate');
     expect((await e(res(200, gistBody(REAL_JSON), { 'x-oauth-scopes': 'repo, read:user' }))).kind).toBe('scope');
+    // Token fine-grained: cabecera vacía → no se rechaza al leer (el permiso se comprueba al guardar).
+    const fg = await loadGist(fake(() => res(200, gistBody(REAL_JSON), { 'x-oauth-scopes': '' })), 'github_pat_x', '0123456789abcdef0123456789abcdef');
+    expect(fg.ok).toBe(true);
     expect((await e(res(500, 'x'))).kind).toBe('other');
     expect((await e(res(200, 'no json'))).kind).toBe('format');
     expect((await e(res(200, gistBody(REAL_JSON, { owner: null })))).kind).toBe('format');

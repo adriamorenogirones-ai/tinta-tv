@@ -27,6 +27,7 @@ import { createWelcome, isAbort, mountImportPage } from './ui/importView';
 import type { Welcome } from './ui/importView';
 import { mountListsPage } from './ui/listsView';
 import { startRemote } from './ui/remoteView';
+import { checkRemoteNow, getRemoteStatus } from './remoteConfig';
 import { mountPanel } from './ui/panelView';
 import { isPanelRoute } from './gistPanel';
 import { consumeLaunchLink, getPage, getShellFactory, installKeyHooks, registerPage, truncate } from './ui/shared';
@@ -227,6 +228,12 @@ function closePlayer(silent: boolean): void {
   playerRestore = null;
   if (silent) return;
   if (!(r && r(current)) && !(nav && nav.ensureFocus())) focusRoot();
+  // Cambios remotos aplazados mientras se veía un canal: se ofrecen al cerrar el reproductor.
+  if (getRemoteStatus().lastKind === 'pending') {
+    window.setTimeout(() => {
+      if (!playerView) void checkRemoteNow('scheduled');
+    }, 600);
+  }
 }
 
 /* ───────────────────────── Atrás ───────────────────────── */

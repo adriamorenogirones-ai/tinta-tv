@@ -892,7 +892,7 @@ export function checkRemoteNow(mode: CheckMode = 'manual'): Promise<void> {
     .then((text) => {
       const hash = hashText(text);
       const st = loadStatus();
-      if (mode === 'scheduled' && hash === st.lastHash && st.lastKind !== 'error') {
+      if (mode === 'scheduled' && hash === st.lastHash && st.lastKind !== 'error' && st.lastKind !== 'pending') {
         finishCheck('nochange', 'Sin cambios en el archivo.', null, 'info', null);
         return undefined;
       }

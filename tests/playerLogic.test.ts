@@ -21,6 +21,9 @@ import {
   preferHlsjsFirst,
   shouldFallbackToNative,
   shouldSoftRecover,
+  shouldKickLoader,
+  liveLoadTimeouts,
+  LOADER_STALL_MS,
   MAX_SOFT_RECOVERIES,
   totalBudgetMs,
 } from '../src/playerLogic';
@@ -179,6 +182,17 @@ describe('motor', () => {
     expect(shouldSoftRecover({ fatalType: 'networkError', playing: true, recoveries: MAX_SOFT_RECOVERIES })).toBe(false);
     expect(shouldSoftRecover({ fatalType: 'networkError', playing: false, recoveries: 0 })).toBe(false);
     expect(shouldSoftRecover({ fatalType: 'mediaError', playing: true, recoveries: 0 })).toBe(false);
+  });
+  it('vigilante de descargas colgadas', () => {
+    const base = { aheadSec: 10, sinceFragMs: LOADER_STALL_MS, sinceKickMs: LOADER_STALL_MS };
+    expect(shouldKickLoader(base)).toBe(true);
+    expect(shouldKickLoader({ ...base, aheadSec: 30 })).toBe(false);
+    expect(shouldKickLoader({ ...base, sinceFragMs: 5000 })).toBe(false);
+    expect(shouldKickLoader({ ...base, sinceKickMs: 3000 })).toBe(false);
+  });
+  it('esperas de descarga en directo acotadas', () => {
+    expect(liveLoadTimeouts(30000)).toEqual({ ttfbMs: 10000, fragLoadMs: 30000, playlistLoadMs: 15000 });
+    expect(liveLoadTimeouts(5000)).toEqual({ ttfbMs: 5000, fragLoadMs: 10000, playlistLoadMs: 5000 });
   });
 });
 

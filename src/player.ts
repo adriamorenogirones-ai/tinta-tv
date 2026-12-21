@@ -20,6 +20,7 @@ import {
   isMixedContent,
   isRetryable,
   isStalled,
+  liveLoadTimeouts,
   nativeAttemptTimeoutMs,
   kindFromHls,
   kindFromMediaError,
@@ -28,6 +29,7 @@ import {
   shouldEnableWorker,
   shouldFallbackToHlsjs,
   shouldFallbackToNative,
+  shouldKickLoader,
   shouldSoftRecover,
 } from './playerLogic';
 import type { FailureKind } from './playerLogic';
@@ -129,6 +131,9 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
   let softRecoveries = 0;
   /** Hay una recuperación suave en curso (hasta que llegue el siguiente fragmento). */
   let softRecovering = false;
+  /** Último fragmento recibido y último reinicio de descarga (vigilante de descargas colgadas). */
+  let lastFragAt = 0;
+  let lastKickAt = 0;
   let base = -1;
   let lastTime = -1;
   let lastProgressAt = 0;
@@ -439,6 +444,8 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
     cyc.everPlayed = true;
     attemptTimer = clearT(attemptTimer);
     lastProgressAt = Date.now();
+    lastFragAt = Date.now();
+    lastKickAt = 0;
     emit({ status: 'playing', error: null });
     refreshAudio(g);
     stableTimer = clearT(stableTimer);
@@ -456,6 +463,7 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
     watchdog = clearT(watchdog);
     watchdog = setI(() => {
       if (g !== gen) return;
+      kickLoaderIfStuck();
       if (state.status !== 'playing' || video.paused || video.seeking || video.ended) {
         lastProgressAt = Date.now();
         return;
@@ -463,6 +471,31 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
       const limit = softRecovering ? SOFT_RECOVERY_STALL_MS : opts.getSettings().timeoutSec * 1000;
       if (isStalled({ now: Date.now(), lastProgressAt, timeoutMs: limit })) onFail(softRecovering ? 'network' : 'stall', undefined, g);
     }, WATCHDOG_MS);
+  }
+
+  function bufferedAheadSec(): number {
+    try {
+      const b = video.buffered;
+      const t = video.currentTime;
+      for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.5 && b.end(i) >= t) return b.end(i) - t;
+    } catch (e) {
+      /* sin datos */
+    }
+    return 0;
+  }
+
+  /** Descarga colgada tras un corte: se reinicia sin desmontar el vídeo. */
+  function kickLoaderIfStuck(): void {
+    if (engine !== 'hlsjs' || !hls || !succeeded || video.paused) return;
+    const now = Date.now();
+    if (!shouldKickLoader({ aheadSec: bufferedAheadSec(), sinceFragMs: now - lastFragAt, sinceKickMs: now - lastKickAt })) return;
+    lastKickAt = now;
+    try {
+      hls.stopLoad();
+      hls.startLoad();
+    } catch (e) {
+      /* si falla, el vigilante de imagen parada hará el reintento completo */
+    }
   }
 
   function tryPlay(g: number): void {
@@ -573,6 +606,7 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
     if (engine === 'hlsjs') {
       const settings = opts.getSettings();
       const T = settings.timeoutSec * 1000;
+      const live = liveLoadTimeouts(T);
       const worker = shouldEnableWorker(typeof navigator !== 'undefined' ? navigator.userAgent : '', typeof Worker !== 'undefined');
       const h = new Hls({
         enableWorker: worker,
@@ -601,8 +635,8 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
         },
         playlistLoadPolicy: {
           default: {
-            maxTimeToFirstByteMs: T,
-            maxLoadTimeMs: T,
+            maxTimeToFirstByteMs: live.ttfbMs,
+            maxLoadTimeMs: live.playlistLoadMs,
             timeoutRetry: { maxNumRetry: 2, retryDelayMs: 500, maxRetryDelayMs: 2000 },
             errorRetry: { maxNumRetry: 3, retryDelayMs: 500, maxRetryDelayMs: 3000 },
           },
@@ -610,8 +644,8 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
         // Con la reserva en marcha hay tiempo para insistir antes de dar el fragmento por perdido.
         fragLoadPolicy: {
           default: {
-            maxTimeToFirstByteMs: T,
-            maxLoadTimeMs: T * 2,
+            maxTimeToFirstByteMs: live.ttfbMs,
+            maxLoadTimeMs: live.fragLoadMs,
             timeoutRetry: { maxNumRetry: 2, retryDelayMs: 500, maxRetryDelayMs: 2000 },
             errorRetry: { maxNumRetry: 4, retryDelayMs: 500, maxRetryDelayMs: 4000 },
           },
@@ -642,7 +676,9 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
         onFail(k.kind, k.status, g);
       });
       h.on(Hls.Events.FRAG_LOADED, () => {
-        if (g === gen && h === hls) softRecovering = false;
+        if (g !== gen || h !== hls) return;
+        softRecovering = false;
+        lastFragAt = Date.now();
       });
       h.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => refreshAudio(g));
       h.on(Hls.Events.AUDIO_TRACK_SWITCHED, () => refreshAudio(g));

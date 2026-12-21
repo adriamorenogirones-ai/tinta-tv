@@ -189,6 +189,31 @@ export function shouldSoftRecover(p: { fatalType: string; playing: boolean; reco
   return p.fatalType === 'networkError' && p.playing && p.recoveries < MAX_SOFT_RECOVERIES;
 }
 
+/**
+ * Tras un corte (cambio de wifi, VPN que se reconecta), una descarga puede quedarse colgada en
+ * el camino viejo sin dar error: hls.js no pide nada más y la reserva se agota. Si la reserva baja
+ * de LOADER_KICK_AHEAD_S y no llega ningún fragmento en LOADER_STALL_MS, se reinicia la descarga
+ * (sin tocar lo que se está viendo), como mucho una vez cada LOADER_STALL_MS.
+ */
+export const LOADER_KICK_AHEAD_S = 15;
+export const LOADER_STALL_MS = 15000;
+
+export function shouldKickLoader(p: { aheadSec: number; sinceFragMs: number; sinceKickMs: number }): boolean {
+  return p.aheadSec < LOADER_KICK_AHEAD_S && p.sinceFragMs >= LOADER_STALL_MS && p.sinceKickMs >= LOADER_STALL_MS;
+}
+
+/** Espera máxima al primer byte de un fragmento o de la lista en directo (ya en reproducción hay reserva). */
+export const LIVE_TTFB_MS = 10000;
+
+export function liveLoadTimeouts(timeoutMs: number): { ttfbMs: number; fragLoadMs: number; playlistLoadMs: number } {
+  const t = Math.max(1000, timeoutMs || 0);
+  return {
+    ttfbMs: Math.min(t, LIVE_TTFB_MS),
+    fragLoadMs: Math.min(t * 2, 30000),
+    playlistLoadMs: Math.min(t, 15000),
+  };
+}
+
 /** hls.js con worker solo si hay Worker/Blob y el Chromium no es muy antiguo (<70) en WebView. */
 export function shouldEnableWorker(ua: string, hasWorker: boolean): boolean {
   if (!hasWorker) return false;

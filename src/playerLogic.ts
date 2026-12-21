@@ -190,12 +190,12 @@ export function shouldSoftRecover(p: { fatalType: string; playing: boolean; reco
 }
 
 /**
- * Tras un corte (cambio de wifi, VPN que se reconecta), una descarga puede quedarse colgada en
+ * Tras un corte (cambio de wifi, VPN que se reconecta), una descarga puede quedarse colgada a medias en
  * el camino viejo sin dar error: hls.js no pide nada más y la reserva se agota. Si la reserva baja
  * de LOADER_KICK_AHEAD_S y no llega ningún fragmento en LOADER_STALL_MS, se reinicia la descarga
  * (sin tocar lo que se está viendo), como mucho una vez cada LOADER_STALL_MS.
  */
-export const LOADER_KICK_AHEAD_S = 15;
+export const LOADER_KICK_AHEAD_S = 25;
 export const LOADER_STALL_MS = 15000;
 
 export function shouldKickLoader(p: { aheadSec: number; sinceFragMs: number; sinceKickMs: number }): boolean {

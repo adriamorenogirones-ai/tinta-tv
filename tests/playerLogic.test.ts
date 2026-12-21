@@ -18,6 +18,10 @@ import {
   progressText,
   shouldEnableWorker,
   shouldFallbackToHlsjs,
+  preferHlsjsFirst,
+  shouldFallbackToNative,
+  shouldSoftRecover,
+  MAX_SOFT_RECOVERIES,
   totalBudgetMs,
 } from '../src/playerLogic';
 
@@ -154,6 +158,27 @@ describe('motor', () => {
     expect(shouldEnableWorker('Mozilla/5.0 Chrome/120.0 Safari', true)).toBe(true);
     expect(shouldEnableWorker('Mozilla/5.0 (Linux; Android 5.1; AFTM) Chrome/49.0 Safari', true)).toBe(false);
     expect(shouldEnableWorker('Mozilla/5.0 Chrome/120.0', false)).toBe(false);
+  });
+  it('hls.js primero solo en la app Android', () => {
+    const fire = 'Mozilla/5.0 (Linux; Android 7.1.2; AFTMM Build/NS6297; wv) AppleWebKit/537.36 Chrome/118.0.0.0 Mobile Safari/537.36';
+    expect(preferHlsjsFirst({ nativeApp: true, ua: fire, hlsSupported: true })).toBe(true);
+    expect(preferHlsjsFirst({ nativeApp: false, ua: fire, hlsSupported: true })).toBe(false);
+    expect(preferHlsjsFirst({ nativeApp: true, ua: fire, hlsSupported: false })).toBe(false);
+    expect(preferHlsjsFirst({ nativeApp: true, ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari', hlsSupported: true })).toBe(false);
+  });
+  it('alternativa nativa una sola vez tras hls.js preferido', () => {
+    const base = { engine: 'hlsjs' as const, isHlsUrl: true, nativeHls: true, preferHls: true, triedNative: false };
+    expect(shouldFallbackToNative(base)).toBe(true);
+    expect(shouldFallbackToNative({ ...base, triedNative: true })).toBe(false);
+    expect(shouldFallbackToNative({ ...base, nativeHls: false })).toBe(false);
+    expect(shouldFallbackToNative({ ...base, preferHls: false })).toBe(false);
+    expect(shouldFallbackToNative({ ...base, engine: 'native' })).toBe(false);
+  });
+  it('recuperación suave solo en errores de red con la emisión en marcha', () => {
+    expect(shouldSoftRecover({ fatalType: 'networkError', playing: true, recoveries: 0 })).toBe(true);
+    expect(shouldSoftRecover({ fatalType: 'networkError', playing: true, recoveries: MAX_SOFT_RECOVERIES })).toBe(false);
+    expect(shouldSoftRecover({ fatalType: 'networkError', playing: false, recoveries: 0 })).toBe(false);
+    expect(shouldSoftRecover({ fatalType: 'mediaError', playing: true, recoveries: 0 })).toBe(false);
   });
 });
 

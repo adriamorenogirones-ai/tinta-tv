@@ -1,5 +1,6 @@
 /**
- * Motor de reproducción (sin UI): HLS nativo primero, hls.js como alternativa, reintentos con
+ * Motor de reproducción (sin UI): HLS nativo primero (en la app Android, hls.js primero), el otro
+ * como alternativa, recuperación suave de cortes de red sin desmontar el vídeo, reintentos con
  * backoff dentro de un presupuesto de tiempo, limpieza total entre canales y token de generación
  * para ignorar eventos de cargas anteriores.
  */
@@ -8,6 +9,7 @@ import type { AspectSetting, AudioTrackInfo, Channel, PlayerEngine, PlayerState,
 import { isNativeApp } from './platform';
 import {
   AUTOPLAY_MESSAGE,
+  SOFT_RECOVERY_STALL_MS,
   STABLE_MS,
   candidateUrls,
   chooseEngine,
@@ -22,8 +24,11 @@ import {
   kindFromHls,
   kindFromMediaError,
   nextStep,
+  preferHlsjsFirst,
   shouldEnableWorker,
   shouldFallbackToHlsjs,
+  shouldFallbackToNative,
+  shouldSoftRecover,
 } from './playerLogic';
 import type { FailureKind } from './playerLogic';
 
@@ -89,6 +94,9 @@ interface Cycle {
   urls: string[];
   forceHls: boolean;
   triedHls: boolean;
+  /** hls.js preferido falló sin reproducir: el próximo intento usa el HLS nativo. */
+  forceNative: boolean;
+  triedNative: boolean;
   everPlayed: boolean;
   /** Hubo 10 s estables: el próximo fallo abre una secuencia de reintentos y un presupuesto nuevos. */
   stable: boolean;
@@ -117,6 +125,10 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
   let succeeded = false;
   let blocked = false;
   let mediaRecovered = false;
+  /** Recuperaciones suaves de red seguidas (se pone a 0 tras 10 s estables). */
+  let softRecoveries = 0;
+  /** Hay una recuperación suave en curso (hasta que llegue el siguiente fragmento). */
+  let softRecovering = false;
   let base = -1;
   let lastTime = -1;
   let lastProgressAt = 0;
@@ -283,6 +295,7 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
     succeeded = false;
     blocked = false;
     mediaRecovered = false;
+    softRecovering = false;
     base = -1;
     lastTime = -1;
     try {
@@ -316,6 +329,22 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
 
   // ------------------------------------------------------------ ciclo de carga
 
+  function hasNativeHls(): boolean {
+    try {
+      return (video.canPlayType('application/vnd.apple.mpegurl') || '') !== '';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function preferHls(): boolean {
+    return preferHlsjsFirst({
+      nativeApp: isNativeApp(),
+      ua: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+      hlsSupported: Hls.isSupported(),
+    });
+  }
+
   function elapsed(): number {
     return cyc ? Date.now() - cyc.startedAt : 0;
   }
@@ -338,6 +367,22 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
     const hlsUrl = isHlsUrl(c.urls[c.failures % c.urls.length]);
     const failedEngine = engine;
     teardownAttempt();
+
+    // hls.js preferido (app Android) no llegó a reproducir: probar el nativo una vez sin gastar reintento.
+    if (
+      !c.everPlayed &&
+      shouldFallbackToNative({ engine: failedEngine, isHlsUrl: hlsUrl, nativeHls: hasNativeHls(), preferHls: preferHls(), triedNative: c.triedNative })
+    ) {
+      const t = fallbackTimeoutMs({ elapsed: elapsed(), settings });
+      if (t !== null) {
+        c.triedNative = true;
+        c.forceNative = true;
+        startAttempt(t, g);
+        return;
+      }
+    }
+    // El nativo de alternativa tampoco reprodujo: los reintentos vuelven a hls.js.
+    if (failedEngine === 'native' && c.forceNative && !c.everPlayed) c.forceNative = false;
 
     // Nativo falló y hay MSE: hls.js sin gastar reintento (si queda presupuesto).
     if (
@@ -405,6 +450,7 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
       cyc.stable = true;
       cyc.startedAt = Date.now();
       mediaRecovered = false;
+      softRecoveries = 0;
       emit({ attempt: 0 });
     }, STABLE_MS);
     watchdog = clearT(watchdog);
@@ -414,8 +460,8 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
         lastProgressAt = Date.now();
         return;
       }
-      const limit = opts.getSettings().timeoutSec * 1000;
-      if (isStalled({ now: Date.now(), lastProgressAt, timeoutMs: limit })) onFail('stall', undefined, g);
+      const limit = softRecovering ? SOFT_RECOVERY_STALL_MS : opts.getSettings().timeoutSec * 1000;
+      if (isStalled({ now: Date.now(), lastProgressAt, timeoutMs: limit })) onFail(softRecovering ? 'network' : 'stall', undefined, g);
     }, WATCHDOG_MS);
   }
 
@@ -447,10 +493,14 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
     teardownAttempt();
     const url = c.urls[c.failures % c.urls.length];
     const hlsUrl = isHlsUrl(url);
-    const nativeHls = (video.canPlayType('application/vnd.apple.mpegurl') || '') !== '';
+    const nativeHls = hasNativeHls();
     const supported = Hls.isSupported();
-    if (hlsUrl && supported && (c.forceHls || opts.forceHlsjs)) engine = 'hlsjs';
-    else engine = chooseEngine({ nativeHls, hlsSupported: supported, isHlsUrl: hlsUrl });
+    if (hlsUrl && nativeHls && c.forceNative) engine = 'native';
+    else if (hlsUrl && supported && (c.forceHls || opts.forceHlsjs || preferHls())) {
+      engine = 'hlsjs';
+      // Con hls.js primero, un fallo del nativo no debe volver a saltar a hls.js.
+      c.triedHls = true;
+    } else engine = chooseEngine({ nativeHls, hlsSupported: supported, isHlsUrl: hlsUrl });
     if (engine === 'none') {
       finalFail('unsupported');
       return;
@@ -535,10 +585,13 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
         enableIMSC1: false,
         enableCEA708Captions: false,
         renderTextTracksNatively: false,
-        // Buffers pequeños para RAM limitada (Fire TV antiguo).
-        maxBufferLength: 20,
-        maxMaxBufferLength: 30,
-        maxBufferSize: 20 * 1000 * 1000,
+        // Reserva para aguantar cortes de red de varios segundos sin que se note. Los directos Xtream
+        // suelen ir en fragmentos de 10 s (~6-7 MB en 720p): 4 fragmentos por detrás del directo dan
+        // ~30-40 s de colchón. El límite de tamaño sigue siendo prudente para la RAM de un Fire TV.
+        maxBufferLength: 40,
+        maxMaxBufferLength: 60,
+        maxBufferSize: 60 * 1000 * 1000,
+        liveSyncDurationCount: 4,
         backBufferLength: 10,
         liveBackBufferLength: 10,
         capLevelToPlayerSize: true,
@@ -550,16 +603,17 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
           default: {
             maxTimeToFirstByteMs: T,
             maxLoadTimeMs: T,
-            timeoutRetry: { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1000 },
-            errorRetry: { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1000 },
+            timeoutRetry: { maxNumRetry: 2, retryDelayMs: 500, maxRetryDelayMs: 2000 },
+            errorRetry: { maxNumRetry: 3, retryDelayMs: 500, maxRetryDelayMs: 3000 },
           },
         },
+        // Con la reserva en marcha hay tiempo para insistir antes de dar el fragmento por perdido.
         fragLoadPolicy: {
           default: {
             maxTimeToFirstByteMs: T,
             maxLoadTimeMs: T * 2,
-            timeoutRetry: { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1000 },
-            errorRetry: { maxNumRetry: 2, retryDelayMs: 500, maxRetryDelayMs: 2000 },
+            timeoutRetry: { maxNumRetry: 2, retryDelayMs: 500, maxRetryDelayMs: 2000 },
+            errorRetry: { maxNumRetry: 4, retryDelayMs: 500, maxRetryDelayMs: 4000 },
           },
         },
       });
@@ -572,9 +626,23 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
           h.recoverMediaError();
           return;
         }
+        // Corte de red con la emisión en marcha: seguir con lo guardado y reanudar la descarga.
+        if (shouldSoftRecover({ fatalType: String(data.type), playing: succeeded, recoveries: softRecoveries })) {
+          softRecoveries++;
+          softRecovering = true;
+          try {
+            h.startLoad();
+            return;
+          } catch (e) {
+            softRecovering = false;
+          }
+        }
         const code = data.response ? data.response.code : undefined;
         const k = kindFromHls(String(data.type), String(data.details), code);
         onFail(k.kind, k.status, g);
+      });
+      h.on(Hls.Events.FRAG_LOADED, () => {
+        if (g === gen && h === hls) softRecovering = false;
       });
       h.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => refreshAudio(g));
       h.on(Hls.Events.AUDIO_TRACK_SWITCHED, () => refreshAudio(g));
@@ -595,7 +663,18 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
     channel = ch;
     const settings = opts.getSettings();
     const urls = candidateUrls(ch.url);
-    cyc = { startedAt: Date.now(), failures: 0, urls, forceHls: false, triedHls: false, everPlayed: false, stable: false };
+    cyc = {
+      startedAt: Date.now(),
+      failures: 0,
+      urls,
+      forceHls: false,
+      triedHls: false,
+      forceNative: false,
+      triedNative: false,
+      everPlayed: false,
+      stable: false,
+    };
+    softRecoveries = 0;
     engine = 'none';
     attachOnline();
     state = {

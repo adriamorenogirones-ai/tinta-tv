@@ -155,6 +155,40 @@ export function shouldFallbackToHlsjs(p: {
   return p.engine === 'native' && p.isHlsUrl && p.hlsSupported && !p.triedHlsjs;
 }
 
+/**
+ * En la app Android (Fire TV, Android TV, móvil) el HLS "nativo" del WebView es el reproductor
+ * antiguo de Android: en Fire TV Stick 4K (WebView 118) responde «maybe» a canPlayType pero no
+ * reproduce los directos Xtream (MEDIA_ERR_SRC_NOT_SUPPORTED). Allí hls.js va primero y el nativo
+ * queda de alternativa. Fuera de la app (Safari, iPhone, navegadores) no cambia nada.
+ */
+export function preferHlsjsFirst(p: { nativeApp: boolean; ua: string; hlsSupported: boolean }): boolean {
+  return p.nativeApp && p.hlsSupported && /Android/i.test(p.ua || '');
+}
+
+/** hls.js (elegido primero) no llegó a reproducir: probar una vez el HLS nativo si existe. */
+export function shouldFallbackToNative(p: {
+  engine: PlayerEngine;
+  isHlsUrl: boolean;
+  nativeHls: boolean;
+  preferHls: boolean;
+  triedNative: boolean;
+}): boolean {
+  return p.engine === 'hlsjs' && p.preferHls && p.isHlsUrl && p.nativeHls && !p.triedNative;
+}
+
+/**
+ * Fallo de red con la emisión ya en marcha: hls.js reanuda la descarga sin desmontar el vídeo
+ * (lo ya guardado sigue reproduciéndose). Como mucho MAX_SOFT_RECOVERIES seguidos; tras 10 s
+ * estables el contador vuelve a 0.
+ */
+export const MAX_SOFT_RECOVERIES = 3;
+/** Durante una recuperación suave, si la imagen no avanza en este tiempo se hace el reintento completo. */
+export const SOFT_RECOVERY_STALL_MS = 8000;
+
+export function shouldSoftRecover(p: { fatalType: string; playing: boolean; recoveries: number }): boolean {
+  return p.fatalType === 'networkError' && p.playing && p.recoveries < MAX_SOFT_RECOVERIES;
+}
+
 /** hls.js con worker solo si hay Worker/Blob y el Chromium no es muy antiguo (<70) en WebView. */
 export function shouldEnableWorker(ua: string, hasWorker: boolean): boolean {
   if (!hasWorker) return false;

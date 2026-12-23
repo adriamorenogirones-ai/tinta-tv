@@ -23,6 +23,11 @@ export type XtreamExt = 'm3u8' | 'ts';
 export interface XtreamAccount {
   /** Formatos de salida permitidos en minúsculas (vacío = el servidor no los informa). */
   formats: string[];
+  /** Fin de la suscripción en ms (0 = no caduca o no se sabe). */
+  expiresAt: number;
+  /** Conexiones permitidas y en uso (0 = no se sabe). */
+  maxConnections: number;
+  activeConnections: number;
 }
 
 export interface XtreamConversion {
@@ -66,7 +71,7 @@ export function buildLiveUrl(t: XtreamTarget, streamId: string, ext: XtreamExt):
 }
 
 /** Formato de los canales: HLS salvo que el servidor declare formatos y solo ofrezca ts. */
-export function chooseExt(account: XtreamAccount): XtreamExt {
+export function chooseExt(account: { formats: string[] }): XtreamExt {
   const f = account.formats;
   if (f.length > 0 && f.indexOf('m3u8') < 0 && f.indexOf('ts') >= 0) return 'ts';
   return 'm3u8';
@@ -113,7 +118,11 @@ export function parseAccountInfo(json: unknown, nowSec: number): XtreamAccount {
   if (Array.isArray(af)) {
     for (let i = 0; i < af.length; i++) if (typeof af[i] === 'string') formats.push((af[i] as string).trim().toLowerCase());
   }
-  return { formats };
+  const int = (v: unknown): number => {
+    const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d{1,6}$/.test(v.trim()) ? Number(v.trim()) : 0;
+    return isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  };
+  return { formats, expiresAt: exp > 0 ? exp * 1000 : 0, maxConnections: int(ui.max_connections), activeConnections: int(ui.active_cons) };
 }
 
 /** category_id → nombre. Tolera entradas rotas; una respuesta que no es lista da un mapa vacío. */

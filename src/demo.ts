@@ -64,7 +64,7 @@ export function saveDemoFromText(text: string): Promise<{ playlist: Playlist; re
     }
     if (existing) {
       const id = existing.id;
-      return replaceChannels(id, toChannels(id, parsed.channels)).then((playlist) => ({ playlist, report: parsed.report }));
+      return replaceChannels(id, toChannels(id, parsed.channels)).then(({ playlist }) => ({ playlist, report: parsed.report }));
     }
     if (lists.length >= MAX_LISTS) {
       return Promise.reject(createImportError('limit', 'Has alcanzado el máximo de ' + MAX_LISTS + ' listas. Borra alguna para añadir otra.'));

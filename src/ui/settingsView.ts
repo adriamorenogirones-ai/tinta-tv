@@ -296,9 +296,30 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
     autoplay.el.setAttribute('aria-labelledby', id);
     return add(autoplay);
   });
+  const autoVersion = createSwitch({
+    labelledBy: '',
+    key: 'autoversion',
+    get: () => getSettings().autoVersion,
+    set: (v) => updateSettings({ autoVersion: v }),
+  });
+  const autoLists = createSwitch({
+    labelledBy: '',
+    key: 'autolists',
+    get: () => getSettings().autoLists,
+    set: (v) => updateSettings({ autoLists: v }),
+  });
   const playbackPanel = panel(
     'Reproducción',
     autoplayRow,
+    row('Si un canal está roto, pasar a otra versión del mismo canal', 'Por ejemplo, de DAZN LaLiga SD a DAZN LaLiga HD; nunca a otro canal. Solo si no da imagen tras los reintentos o se para 3 veces en 5 minutos.', (id) => {
+      autoVersion.el.setAttribute('aria-labelledby', id);
+      return add(autoVersion);
+    }),
+    row('Actualizar las listas solas', 'Una vez al día. Los favoritos y los recientes se conservan.', (id) => {
+      autoLists.el.setAttribute('aria-labelledby', id);
+      return add(autoLists);
+    }),
+    row('Deportes del inicio', 'Qué competiciones aparecen en la pantalla de inicio.', () => h('button', { class: 'btn', text: 'Elegir deportes', attrs: { type: 'button', 'data-focus-key': 'set-sports' }, on: { click: () => app.openPage('sports-pick') } })),
     row('Reintentos automáticos', 'De 1 a 5. Se aplican en la próxima carga de un canal.', () => add(retries)),
     row('Timeout de carga', 'De 5 a 30 segundos por intento. Se aplica en la próxima carga.', () => add(timeout)),
   );
@@ -400,7 +421,7 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
   const epgOpen = hasPage('epg')
     ? h('button', {
         class: 'btn',
-        text: 'Abrir la guía',
+        text: 'Ajustes de la guía',
         attrs: { type: 'button', 'data-focus-key': 'set-epg-open' },
         on: { click: () => app.openPage('epg') },
       })

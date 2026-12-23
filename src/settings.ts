@@ -40,6 +40,17 @@ function pickString(v: unknown, max: number, def: string): string {
   return s.length > max ? def : s;
 }
 
+/** Lista corta de identificadores simples, sin repetidos. */
+function pickIds(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const out: string[] = [];
+  for (let i = 0; i < v.length && out.length < 60; i++) {
+    const x: unknown = v[i];
+    if (typeof x === 'string' && /^[a-z0-9-]{1,30}$/.test(x) && out.indexOf(x) < 0) out.push(x);
+  }
+  return out;
+}
+
 function sanitizeLastChannel(v: unknown): LastChannel | null {
   if (!isRecord(v)) return null;
   const listId = typeof v.listId === 'string' ? v.listId : '';
@@ -52,7 +63,7 @@ function sanitizeLastChannel(v: unknown): LastChannel | null {
 /** Pura: convierte cualquier valor en unos Settings válidos (campo a campo, con límites). */
 export function sanitizeSettings(raw: unknown): Settings {
   const d = DEFAULT_SETTINGS;
-  if (!isRecord(raw)) return { ...d, lastChannel: null };
+  if (!isRecord(raw)) return { ...d, lastChannel: null, sports: [] };
   const active = raw.activeListId;
   return {
     mode: pickEnum(raw.mode, MODES, d.mode),
@@ -72,6 +83,10 @@ export function sanitizeSettings(raw: unknown): Settings {
     remoteIntervalMin: pickNumber(raw.remoteIntervalMin, 15, 360, d.remoteIntervalMin, true),
     remoteConfirm: pickBool(raw.remoteConfirm, d.remoteConfirm),
     autoGuide: pickBool(raw.autoGuide, d.autoGuide),
+    autoVersion: pickBool(raw.autoVersion, d.autoVersion),
+    autoLists: pickBool(raw.autoLists, d.autoLists),
+    sports: pickIds(raw.sports),
+    sportsReplays: pickBool(raw.sportsReplays, d.sportsReplays),
   };
 }
 

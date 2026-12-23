@@ -50,9 +50,19 @@ export interface PlayerDiagnostics {
   listeners: number;
 }
 
+export interface PlayerQuality {
+  /** Altura de la imagen en píxeles (0 = aún no se sabe). */
+  height: number;
+  /** Velocidad de descarga respecto a la necesaria (2 = llega el doble de rápido; 0 = sin medir). */
+  speed: number;
+}
+
 export interface Player {
-  /** Carga un canal desde cero (presupuesto y contador de intentos nuevos). */
-  load(channel: Channel): void;
+  /**
+   * Carga un canal desde cero (presupuesto y contador de intentos nuevos). `quick`: un solo reintento y espera corta,
+   * para probar otra versión del mismo canal sin tener al usuario esperando.
+   */
+  load(channel: Channel, quick?: boolean): void;
   /** Vuelve a cargar el canal actual con contadores nuevos. */
   retry(): void;
   /** Para y libera todo; deja el estado en `idle`. */
@@ -71,6 +81,12 @@ export interface Player {
   getAspect(): AspectSetting;
   /** `id` de una pista de `state.audioTracks`. */
   setAudioTrack(id: number): void;
+  /** Activa un subtítulo de `state.subtitleTracks` (-1 = ninguno). */
+  setSubtitleTrack(id: number): void;
+  /** Texto del subtítulo que toca ahora ('' = nada). */
+  setOnSubtitle(fn: ((text: string) => void) | null): void;
+  /** Medidas de la emisión en curso. */
+  getQuality(): PlayerQuality;
   getState(): PlayerState;
   /** Cambia quien recibe los estados (la vista previa de TV presta el motor al reproductor a pantalla completa y viceversa). */
   setOnState(fn: (state: PlayerState) => void): void;
@@ -102,13 +118,19 @@ interface Cycle {
   everPlayed: boolean;
   /** Hubo 10 s estables: el próximo fallo abre una secuencia de reintentos y un presupuesto nuevos. */
   stable: boolean;
+  /** Prueba rápida de otra versión (hasta que dé imagen). */
+  quick: boolean;
 }
 
 const WATCHDOG_MS = 1000;
 const PLAY_DELTA = 0.25;
+/** Imagen parada este tiempo con la emisión en marcha = un corte. */
+const FREEZE_MS = 2500;
+/** Los primeros segundos tras arrancar no cuentan como corte. */
+const FREEZE_GRACE_MS = 5000;
 
 function idleState(): PlayerState {
-  return { status: 'idle', channel: null, engine: 'none', attempt: 0, maxAttempts: 0, error: null, audioTracks: [] };
+  return { status: 'idle', channel: null, engine: 'none', attempt: 0, maxAttempts: 0, error: null, audioTracks: [], subtitleTracks: [], freezes: 0 };
 }
 
 export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Player {
@@ -137,6 +159,15 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
   let base = -1;
   let lastTime = -1;
   let lastProgressAt = 0;
+  let playingAt = 0;
+  /** El corte en curso ya está contado (hasta que la imagen vuelva a moverse). */
+  let frozen = false;
+  /** Segundos de emisión y de descarga de los últimos fragmentos. */
+  let fragMedia = 0;
+  let fragLoad = 0;
+  let onSubtitle: ((text: string) => void) | null = null;
+  let cues: Array<{ start: number; end: number; text: string }> = [];
+  let shownCue = '';
   let attemptTimer: number | null = null;
   let stableTimer: number | null = null;
   let retryTimer: number | null = null;
@@ -182,6 +213,18 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
     detachers.push(() => target.removeEventListener(type, fn));
   }
 
+  /** Ajustes del intento: en una prueba rápida, un reintento y como mucho 8 s de espera. */
+  function conf(): Settings {
+    const s = opts.getSettings();
+    return cyc && cyc.quick && !cyc.everPlayed ? { ...s, retries: 1, timeoutSec: Math.min(s.timeoutSec, 8) } : s;
+  }
+
+  function noteFreeze(): void {
+    if (frozen || !succeeded || Date.now() - playingAt < FREEZE_GRACE_MS) return;
+    frozen = true;
+    emit({ freezes: state.freezes + 1 });
+  }
+
   function emit(patch: Partial<PlayerState>): void {
     state = { ...state, ...patch };
     if (destroyed && state.status !== 'idle') return;
@@ -189,7 +232,7 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
   }
 
   function getState(): PlayerState {
-    return { ...state, audioTracks: state.audioTracks.slice() };
+    return { ...state, audioTracks: state.audioTracks.slice(), subtitleTracks: state.subtitleTracks.slice() };
   }
 
   // ------------------------------------------------------------ aspecto / volumen
@@ -277,6 +320,34 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
     if (JSON.stringify(next) !== JSON.stringify(state.audioTracks)) emit({ audioTracks: next });
   }
 
+  // ------------------------------------------------------------ subtítulos
+
+  function refreshSubs(g: number): void {
+    if (g !== gen) return;
+    const next: AudioTrackInfo[] = [];
+    if (engine === 'hlsjs' && hls) {
+      const list = hls.subtitleTracks || [];
+      for (let i = 0; i < list.length; i++) next.push({ id: i, label: list[i].name || list[i].lang || 'Subtítulos ' + (i + 1), active: i === hls.subtitleTrack });
+    }
+    if (JSON.stringify(next) !== JSON.stringify(state.subtitleTracks)) emit({ subtitleTracks: next });
+  }
+
+  function paintSubtitle(): void {
+    const t = video.currentTime;
+    const lines: string[] = [];
+    for (let i = 0; i < cues.length; i++) if (cues[i].start <= t && t < cues[i].end) lines.push(cues[i].text);
+    const text = lines.join('\n');
+    if (text === shownCue) return;
+    shownCue = text;
+    if (onSubtitle) onSubtitle(text);
+  }
+
+  function clearSubtitle(): void {
+    cues = [];
+    if (shownCue !== '' && onSubtitle) onSubtitle('');
+    shownCue = '';
+  }
+
   // ------------------------------------------------------------ limpieza
 
   function teardownAttempt(): void {
@@ -301,6 +372,9 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
     blocked = false;
     mediaRecovered = false;
     softRecovering = false;
+    fragMedia = 0;
+    fragLoad = 0;
+    clearSubtitle();
     base = -1;
     lastTime = -1;
     try {
@@ -356,19 +430,21 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
 
   function finalFail(kind: FailureKind, status?: number): void {
     teardownAttempt();
-    emit({ status: 'error', error: failureMessage(kind, status), audioTracks: [] });
+    emit({ status: 'error', error: failureMessage(kind, status), audioTracks: [], subtitleTracks: [], notChannelFault: kind === 'offline' || kind === 'mixed' });
   }
 
   function onFail(kind: FailureKind, httpStatus: number | undefined, g: number): void {
     if (g !== gen || !cyc) return;
     const c = cyc;
+    noteFreeze();
+    if (g !== gen || cyc !== c) return; // al contar el corte se ha decidido cambiar de versión
     if (c.stable) {
       // Tras reproducción estable, el presupuesto cuenta desde este fallo, no desde los 10 s estables.
       c.stable = false;
       c.failures = 0;
       c.startedAt = Date.now();
     }
-    const settings = opts.getSettings();
+    const settings = conf();
     const hlsUrl = isHlsUrl(c.urls[c.failures % c.urls.length]);
     const failedEngine = engine;
     teardownAttempt();
@@ -445,6 +521,8 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
     attemptTimer = clearT(attemptTimer);
     lastProgressAt = Date.now();
     lastFragAt = Date.now();
+    playingAt = Date.now();
+    frozen = false;
     lastKickAt = 0;
     emit({ status: 'playing', error: null });
     refreshAudio(g);
@@ -467,6 +545,10 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
       if (state.status !== 'playing' || video.paused || video.seeking || video.ended) {
         lastProgressAt = Date.now();
         return;
+      }
+      if (Date.now() - lastProgressAt >= FREEZE_MS) {
+        noteFreeze();
+        if (g !== gen) return;
       }
       const limit = softRecovering ? SOFT_RECOVERY_STALL_MS : opts.getSettings().timeoutSec * 1000;
       if (isStalled({ now: Date.now(), lastProgressAt, timeoutMs: limit })) onFail(softRecovering ? 'network' : 'stall', undefined, g);
@@ -540,9 +622,9 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
     }
     // Nativo primero, pero con hls.js de alternativa solo se le concede parte del timeout.
     if (shouldFallbackToHlsjs({ engine, isHlsUrl: hlsUrl, hlsSupported: supported, triedHlsjs: c.triedHls })) {
-      timeoutMs = nativeAttemptTimeoutMs({ timeoutMs, settings: opts.getSettings() });
+      timeoutMs = nativeAttemptTimeoutMs({ timeoutMs, settings: conf() });
     }
-    emit({ status: 'loading', engine, error: null, audioTracks: [], attempt: c.failures });
+    emit({ status: 'loading', engine, error: null, audioTracks: [], subtitleTracks: [], attempt: c.failures });
 
     on(video, 'error', () => {
       if (g !== gen) return;
@@ -562,7 +644,9 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
       if (t !== lastTime) {
         lastTime = t;
         lastProgressAt = Date.now();
+        frozen = false;
       }
+      if (cues.length > 0 || shownCue !== '') paintSubtitle();
       if (!succeeded && base >= 0 && !video.paused && video.readyState >= 3 && t > base + PLAY_DELTA) markPlaying(g);
     });
     on(video, 'pause', () => {
@@ -611,12 +695,12 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
       const h = new Hls({
         enableWorker: worker,
         lowLatencyMode: false,
-        // La app no tiene menú de subtítulos ni usa metadatos ID3/emsg. Con estas opciones hls.js no crea elementos
-        // <track src="data:,WEBVTT">, que la CSP (media-src sin data:) bloquea con una violación en cada reproducción.
+        // Los subtítulos los pinta la app (CUES_PARSED). Sin pistas nativas ni metadatos ID3/emsg, hls.js no crea
+        // elementos <track src="data:,WEBVTT">, que la CSP (media-src sin data:) bloquea en cada reproducción.
         enableID3MetadataCues: false,
         enableEmsgMetadataCues: false,
-        enableWebVTT: false,
-        enableIMSC1: false,
+        enableWebVTT: true,
+        enableIMSC1: true,
         enableCEA708Captions: false,
         renderTextTracksNatively: false,
         // Reserva para aguantar cortes de red de varios segundos sin que se note. Los directos Xtream
@@ -675,10 +759,33 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
         const k = kindFromHls(String(data.type), String(data.details), code);
         onFail(k.kind, k.status, g);
       });
-      h.on(Hls.Events.FRAG_LOADED, () => {
+      h.on(Hls.Events.FRAG_LOADED, (_ev, data) => {
         if (g !== gen || h !== hls) return;
         softRecovering = false;
         lastFragAt = Date.now();
+        const st = data.frag.type === 'main' ? data.frag.stats : null;
+        if (st && st.loading.end > st.loading.start && data.frag.duration > 0) {
+          // Media con olvido: pesan más los últimos fragmentos.
+          fragMedia = fragMedia * 0.7 + data.frag.duration;
+          fragLoad = fragLoad * 0.7 + (st.loading.end - st.loading.start) / 1000;
+        }
+      });
+      h.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => {
+        if (g !== gen || h !== hls) return;
+        h.subtitleTrack = -1; // apagados hasta que el usuario los pida
+        h.subtitleDisplay = true;
+        refreshSubs(g);
+      });
+      h.on(Hls.Events.SUBTITLE_TRACK_SWITCH, () => refreshSubs(g));
+      h.on(Hls.Events.CUES_PARSED, (_ev, data) => {
+        if (g !== gen || h !== hls || h.subtitleTrack < 0) return;
+        const list = (data.cues || []) as Array<{ startTime: number; endTime: number; text?: string }>;
+        const now = video.currentTime;
+        cues = cues.filter((c) => c.end > now - 5);
+        for (let i = 0; i < list.length && cues.length < 200; i++) {
+          const text = String(list[i].text || '').replace(/<[^>]*>/g, '').trim();
+          if (text) cues.push({ start: list[i].startTime, end: list[i].endTime, text });
+        }
       });
       h.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => refreshAudio(g));
       h.on(Hls.Events.AUDIO_TRACK_SWITCHED, () => refreshAudio(g));
@@ -691,7 +798,7 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
     tryPlay(g);
   }
 
-  function load(ch: Channel): void {
+  function load(ch: Channel, quick: boolean = false): void {
     if (destroyed) return;
     gen++;
     const g = gen;
@@ -709,6 +816,7 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
       triedNative: false,
       everPlayed: false,
       stable: false,
+      quick,
     };
     softRecoveries = 0;
     engine = 'none';
@@ -721,6 +829,8 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
       maxAttempts: settings.retries,
       error: null,
       audioTracks: [],
+      subtitleTracks: [],
+      freezes: 0,
     };
     onStateCb(getState());
     if (urls.length === 0) {
@@ -731,7 +841,7 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
       finalFail('mixed');
       return;
     }
-    startAttempt(firstAttemptTimeoutMs(settings), g);
+    startAttempt(firstAttemptTimeoutMs(conf()), g);
   }
 
   function stop(): void {
@@ -807,6 +917,19 @@ export function createPlayer(video: HTMLVideoElement, opts: PlayerOptions): Play
         if (at) for (let i = 0; i < at.length; i++) at[i].enabled = i === id;
       }
       refreshAudio(gen);
+    },
+    setSubtitleTrack(id: number) {
+      if (destroyed || engine !== 'hlsjs' || !hls) return;
+      clearSubtitle();
+      hls.subtitleTrack = id;
+      refreshSubs(gen);
+    },
+    setOnSubtitle(fn: ((text: string) => void) | null) {
+      onSubtitle = fn;
+      if (fn) fn(shownCue);
+    },
+    getQuality() {
+      return { height: video.videoHeight || 0, speed: fragLoad > 0 ? fragMedia / fragLoad : 0 };
     },
     getState,
     setOnState(fn: (st: PlayerState) => void) {

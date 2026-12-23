@@ -16,6 +16,12 @@
 import type { Channel, PlayerState, SortSetting } from '../types';
 import { mapKey, pickNeighbor } from '../nav';
 import { createPlayer } from '../player';
+import { versionCount } from '../versionStore';
+import { versionKey } from '../versions';
+import { onSleep } from './sleepTimer';
+import { createVersionGuard } from './versionGuard';
+import type { VersionGuard } from './versionGuard';
+import { openVersions } from './versionsView';
 import type { Player } from '../player';
 import { getSettings } from '../settings';
 import { getNowNext, subscribeEpg } from '../epg';
@@ -97,6 +103,7 @@ interface Preview {
   player: Player;
   channel: Channel | null;
   recorded: boolean;
+  guard: VersionGuard;
   /** true mientras el reproductor a pantalla completa tiene el motor prestado. */
   loaned: boolean;
 }
@@ -231,12 +238,15 @@ export function createTvLive(app: AppContext): LiveView {
     favStarOn,
     favLabel,
   );
+  const verLabel = h('span');
+  const verBtn = h('button', { class: 'btn tv-d-fav hidden', attrs: { type: 'button', 'data-focus-key': 'tv-d-ver' }, on: { click: () => showVersions() } }, icon('layers', { size: 16 }), verLabel);
   const dBody = h(
     'div',
     { class: 'tv-d-body hidden' },
     h('div', { class: 'tv-d-top' }, dLogo, h('div', { class: 'tv-d-id' }, dName, dGroup)),
     dEpg,
     favBtn,
+    verBtn,
   );
   const dEmpty = h('p', { class: 'tv-d-empty muted', text: 'Elige un canal para ver sus detalles.' });
   const detailCol = h('aside', { class: 'tv-detail', attrs: { 'data-focus-zone': 'detail', 'aria-label': 'Vista previa y detalle del canal' } }, pvBox, dBody, dEmpty);
@@ -520,6 +530,9 @@ export function createTvLive(app: AppContext): LiveView {
       hideEpg();
       return;
     }
+    const nv = versionCount(ch);
+    verBtn.classList.toggle('hidden', nv < 2);
+    verLabel.textContent = 'Versiones (' + nv + ')';
     paintFav();
     if (same && dName.textContent === ch.name) {
       loadEpg(ch);
@@ -757,7 +770,7 @@ export function createTvLive(app: AppContext): LiveView {
     if (target && detailCol.contains(target)) return '← canales · OK: marcar o quitar el favorito · Atrás: inicio';
     if (target && chansCol.contains(target)) {
       const ch = chEl.contains(target) ? channelOfRow(target) : null;
-      if (ch && pv && !pv.loaned && sameChannel(pv.channel, ch)) return 'OK: pantalla completa · → vista previa · Menú: favorito · Atrás: inicio';
+      if (ch && previewShows(ch)) return 'OK: pantalla completa · → vista previa · Menú: favorito · Atrás: inicio';
       return 'OK: vista previa · OK otra vez: pantalla completa · Menú: favorito · Atrás: inicio';
     }
     return '← → columnas · ↑ ↓ moverse · OK: elegir · Atrás: inicio';
@@ -813,6 +826,7 @@ export function createTvLive(app: AppContext): LiveView {
   function onPreviewState(st: PlayerState): void {
     const p = pv;
     if (destroyed || !p || p.loaned) return;
+    if (p.guard.onState(st)) return;
     if (st.status === 'loading') setPvStatus(st.attempt > 0 ? 'Reintentando…' : 'Cargando…');
     else if (st.status === 'retrying') setPvStatus('Reintentando…');
     else if (st.status === 'error') setPvStatus('No se puede reproducir este canal');
@@ -845,15 +859,50 @@ export function createTvLive(app: AppContext): LiveView {
     pvBox.insertBefore(video, pvBox.firstChild);
     const player = createPlayer(video, { getSettings, onState: (st) => onPreviewState(st) });
     player.setAspect('fit');
-    pv = { video, player, channel: null, recorded: false, loaned: false };
+    pv = { video, player, channel: null, recorded: false, loaned: false, guard: previewGuard(player) };
     return pv;
   }
 
+  /** Versiones rotas que se han dejado atrás: su fila sigue representando lo que se ve ahora. */
+  let jumpedFrom: Channel[] = [];
+  function previewShows(ch: Channel): boolean {
+    if (!pv || pv.loaned) return false;
+    return sameChannel(pv.channel, ch) || jumpedFrom.some((c) => sameChannel(c, ch));
+  }
+
+  function previewGuard(player: Player): VersionGuard {
+    return createVersionGuard({
+      player,
+      onSwitch: (ch) => {
+        if (!pv || pv.player !== player) return;
+        if (pv.channel) jumpedFrom.push(pv.channel);
+        pv.channel = ch;
+        pv.recorded = false;
+        updatePreviewUi();
+      },
+    });
+  }
+
+  function showVersions(): void {
+    const ch = detailCh;
+    if (!ch) return;
+    openVersions({
+      channel: ch,
+      release: () => stopPreview(),
+      onPick: (v) => {
+        if (!destroyed) previewPlay(v);
+      },
+      onCancel: () => undefined,
+    });
+  }
+
   function previewPlay(ch: Channel): void {
+    jumpedFrom = [];
     const p = ensurePreview();
     p.channel = ch;
     p.recorded = false;
     pvList = currentList();
+    p.guard.begin(ch);
     p.player.load(ch);
     updatePreviewUi();
     setDetail(ch);
@@ -864,6 +913,7 @@ export function createTvLive(app: AppContext): LiveView {
     const p = pv;
     if (!p) return;
     pv = null;
+    p.guard.destroy();
     if (!p.loaned) {
       try {
         p.player.destroy();
@@ -876,9 +926,31 @@ export function createTvLive(app: AppContext): LiveView {
     updatePreviewUi();
   }
 
+  function restoreRow(ch: Channel): void {
+    const items = chVl.getItems();
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].url === ch.url || items[i].name === ch.name) {
+        chVl.focusIndex(i);
+        return;
+      }
+    }
+    focusFirstRow();
+  }
+
   function restoreFrom(cur: Channel): boolean {
     if (destroyed) return false;
     setDetail(cur);
+    if (!chEl.classList.contains('hidden')) {
+      // Puede volver en otra versión del canal que no esté en esta columna: vale la fila del mismo canal.
+      const items = chVl.getItems();
+      let same = -1;
+      const key = versionKey(cur.name);
+      for (let i = 0; i < items.length; i++) {
+        if (sameChannel(items[i], cur)) return chVl.focusIndex(i);
+        if (same < 0 && key !== '' && versionKey(items[i].name) === key) same = i;
+      }
+      if (same >= 0) return chVl.focusIndex(same);
+    }
     return focusChannel(cur);
   }
 
@@ -894,6 +966,7 @@ export function createTvLive(app: AppContext): LiveView {
       player: p.player,
       adopted: () => {
         p.loaned = true;
+        p.guard.destroy();
         setPvStatus('');
         updatePreviewUi();
       },
@@ -905,6 +978,8 @@ export function createTvLive(app: AppContext): LiveView {
         pvBox.insertBefore(video, pvBox.firstChild);
         player.setAspect('fit');
         player.setOnState((st) => onPreviewState(st));
+        p.guard = previewGuard(player);
+        p.guard.begin(channel);
         updatePreviewUi();
         onPreviewState(player.getState());
         return true;
@@ -915,7 +990,7 @@ export function createTvLive(app: AppContext): LiveView {
 
   /** OK en un canal: lo reproduce en la vista previa; OK otra vez sobre el mismo, a pantalla completa. */
   function onChannelOk(ch: Channel): void {
-    if (pv && !pv.loaned && sameChannel(pv.channel, ch)) {
+    if (previewShows(ch)) {
       goFullscreen();
       return;
     }
@@ -1042,7 +1117,7 @@ export function createTvLive(app: AppContext): LiveView {
       if (a === 'right') return true;
       return false;
     }
-    if (ae === favBtn) {
+    if (ae === favBtn || ae === verBtn) {
       if (a === 'left') {
         if (!(detailCh && focusChannel(detailCh))) focusCats();
         return true;
@@ -1092,7 +1167,13 @@ export function createTvLive(app: AppContext): LiveView {
         hiddenView = getHiddenGroups().length > 0 ? hiddenView : false;
       }
       if (section === 'search') results = query.trim() ? searchChannels(query) : [];
+      const ae = document.activeElement;
+      const wasOn = chEl.contains(ae) ? channelOfRow(ae) : null;
+      const inCats = catEl.contains(ae);
       render(ev === 'lists');
+      // La lista se ha actualizado sola mientras se navegaba: el foco vuelve a la misma fila.
+      if (wasOn) restoreRow(wasOn);
+      else if (inCats) focusCats();
     } else if (ev === 'favorites') {
       renderHeader();
       renderCats(true);
@@ -1118,6 +1199,7 @@ export function createTvLive(app: AppContext): LiveView {
     }
   });
 
+  const unsubSleep = onSleep(() => stopPreview());
   const unsubGuide = subscribeEpg(() => {
     if (!destroyed && !chEl.classList.contains('hidden')) chVl.invalidate();
   });
@@ -1220,6 +1302,7 @@ export function createTvLive(app: AppContext): LiveView {
       unsub();
       unsubEpg();
       unsubGuide();
+      unsubSleep();
       unhook();
       catVl.destroy();
       chVl.destroy();

@@ -13,6 +13,7 @@ import { getSettings, subscribe as subscribeSettings, updateSettings } from './s
 import { getSearchIndex, groupsFromCounts, search, sortChannels } from './library';
 import { getGroupPrefs, partitionChannels, subtractGroups, summarizeGroups, toSet, unionGroups } from './groups';
 import type { GroupRow } from './groups';
+import { versionKey } from './versions';
 import { toast } from './ui/toast';
 import type { ToastHandle } from './ui/toast';
 import { channelsLabel, formatInt } from './ui/shared';
@@ -333,16 +334,37 @@ export function importedList(p: Playlist): Promise<void> {
   });
 }
 
-/** Tras actualizar una lista desde su origen: se refrescan sus datos y, si es la activa, sus canales. */
-export function refreshedList(p: Playlist): Promise<void> {
+/**
+ * Tras actualizar una lista desde su origen: se refrescan sus datos y, si es la activa, sus canales. `unchanged`: la
+ * lista descargada era idéntica, así que las vistas no se rehacen.
+ */
+export function refreshedList(p: Playlist, unchanged: boolean = false): Promise<void> {
+  if (unchanged) {
+    return db.getPlaylists().then((l) => {
+      lists = l;
+      notify('lists');
+    });
+  }
   cancelGroupUndos(p.id);
-  return db.getPlaylists().then((l) => {
-    lists = l;
+  return Promise.all([db.getPlaylists(), db.getFavorites(), db.getRecents()]).then((r) => {
+    lists = r[0];
+    // Los favoritos y recientes pueden haber pasado a la dirección nueva de su canal.
+    favs = r[1];
+    recents = r[2];
+    rebuildFavKeys();
+    recCache = null;
     if (p.id !== activeId) {
       notify('lists');
       return;
     }
-    return loadChannels(activeId).then(notifyAll);
+    return loadChannels(activeId).then(() => {
+      const last = getSettings().lastChannel;
+      if (last && last.listId === p.id && !urlIndex.has(last.url)) {
+        const again = getRecentChannels().filter((c) => versionKey(c.name) === versionKey(last.name))[0];
+        if (again) updateSettings({ lastChannel: { listId: again.listId, url: again.url, name: again.name } });
+      }
+      notifyAll();
+    });
   });
 }
 

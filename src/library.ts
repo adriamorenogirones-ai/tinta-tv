@@ -345,6 +345,9 @@ function validate(raw: unknown): BackupCheck {
       if (host === null || user === null || pass === null || !XTREAM_HOST_RE.test(host)) return bad('La lista «' + name.slice(0, 40) + '» tiene credenciales no válidas.');
       out.xtream = { host, username: user, password: pass };
     }
+    if (isRecord(p.account) && isFiniteNum(p.account.expiresAt) && isFiniteNum(p.account.maxConnections) && isFiniteNum(p.account.checkedAt)) {
+      out.account = { expiresAt: p.account.expiresAt, maxConnections: p.account.maxConnections, checkedAt: p.account.checkedAt };
+    }
     if (typeof p.remoteRef === 'string' && /^[A-Za-z0-9._-]{1,40}$/.test(p.remoteRef)) {
       out.remoteRef = p.remoteRef;
       out.remoteSource = p.remoteSource === 'config' ? 'config' : 'link';

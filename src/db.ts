@@ -4,6 +4,8 @@
  * Regla: dentro de una transacción solo se encadenan callbacks de peticiones IDB, nunca await de otra cosa.
  */
 import { BACKUP_VERSION, MAX_LISTS, MAX_RECENTS, createImportError, isImportError, itemKey } from './types';
+import type { ListAccount } from './types';
+import { relinkUrls, sameChannels } from './relink';
 import type { BackupFile, Channel, EpgProgramme, Favorite, GroupDeleteSnapshot, ListSnapshot, Playlist, Recent } from './types';
 import { filterExcluded, getGroupPrefs, subtractGroups, toSet, unionGroups, withGroupPrefs } from './groups';
 import { getSettings, replaceSettings, resetSettings } from './settings';
@@ -371,38 +373,103 @@ export function addPlaylistWithChannels(playlist: Playlist, channels: Channel[])
   );
 }
 
-/** Sustituye los canales de una lista (actualizar lista) de forma atómica. Conserva favoritos y recientes. */
-export function replaceChannels(listId: string, channels: Channel[]): Promise<Playlist> {
+export interface ReplaceResult {
+  playlist: Playlist;
+  /** false = la lista descargada es idéntica a la que había. */
+  changed: boolean;
+}
+
+/**
+ * Sustituye los canales de una lista (actualizar lista) de forma atómica. Los favoritos y recientes se conservan: si el
+ * proveedor ha cambiado la dirección de un canal, pasan a apuntar a la nueva.
+ */
+export function replaceChannels(listId: string, channels: Channel[], account?: ListAccount): Promise<ReplaceResult> {
+  const nextList = (p: Playlist, count: number): Playlist => {
+    const n: Playlist = { ...p, channelCount: count, updatedAt: Date.now() };
+    if (account) n.account = account;
+    return n;
+  };
   return withBackend(
     (d) =>
-      runTx<Playlist>(d, [S_PLAYLISTS, S_CHANNELS], 'readwrite', (t, c) => {
+      runTx<ReplaceResult>(d, [S_PLAYLISTS, S_CHANNELS, S_FAVORITES, S_RECENTS], 'readwrite', (t, c) => {
         const ps = t.objectStore(S_PLAYLISTS);
         const cs = t.objectStore(S_CHANNELS);
-        onReq(ps.get(listId), (p) => {
-          if (!p) {
+        onReq(ps.get(listId), (raw) => {
+          if (!raw) {
             c.fail(new Error('La lista ya no existe.'));
             return;
           }
-          onReq(cs.index('listId').getAllKeys(listId), (keys) => {
-            const old = keys as IDBValidKey[];
+          const p = raw as Playlist;
+          onReq(cs.index('listId').getAll(listId), (r) => {
+            const old = (r as Channel[]).sort((x, y) => x.order - y.order);
             // U2: los grupos borrados por el usuario no vuelven al actualizar desde el origen.
-            const kept = filterExcluded(channels, getGroupPrefs(p as Playlist).excluded);
-            for (let i = 0; i < old.length; i++) cs.delete(old[i]);
-            for (let i = 0; i < kept.length; i++) cs.put(kept[i]);
-            const next: Playlist = { ...(p as Playlist), channelCount: kept.length, updatedAt: Date.now() };
+            const kept = filterExcluded(channels, getGroupPrefs(p).excluded);
+            const next = nextList(p, kept.length);
             ps.put(next);
-            c.result(next);
+            if (sameChannels(old, kept)) {
+              c.result({ playlist: next, changed: false });
+              return;
+            }
+            for (let i = 0; i < old.length; i++) cs.delete(old[i].id);
+            for (let i = 0; i < kept.length; i++) cs.put(kept[i]);
+            const fs = t.objectStore(S_FAVORITES);
+            const rs = t.objectStore(S_RECENTS);
+            onReq(fs.index('listId').getAll(listId), (fr) => {
+              onReq(rs.index('listId').getAll(listId), (rr) => {
+                const favs = fr as Favorite[];
+                const recs = rr as Recent[];
+                const map = relinkUrls(old, kept, (favs as Array<{ url: string; name: string }>).concat(recs));
+                const has: { [url: string]: true } = Object.create(null);
+                for (let i = 0; i < favs.length; i++) has[favs[i].url] = true;
+                for (let i = 0; i < favs.length; i++) {
+                  const to = map.get(favs[i].url);
+                  if (!to) continue;
+                  fs.delete(itemKey(listId, favs[i].url));
+                  if (!has[to]) fs.put({ ...favs[i], url: to }, itemKey(listId, to));
+                  has[to] = true;
+                }
+                // Los más antiguos primero: si dos acaban en el mismo canal, queda el visto más tarde.
+                recs.sort((x, y) => x.watchedAt - y.watchedAt);
+                for (let i = 0; i < recs.length; i++) {
+                  const to = map.get(recs[i].url) || recs[i].url;
+                  if (to !== recs[i].url) rs.delete(itemKey(listId, recs[i].url));
+                  rs.put({ ...recs[i], url: to }, itemKey(listId, to));
+                }
+                c.result({ playlist: next, changed: true });
+              });
+            });
           });
         });
       }),
     () => {
-      const p = mem.playlists.find((x) => x.id === listId);
-      if (!p) throw new Error('La lista ya no existe.');
-      const kept = filterExcluded(channels, getGroupPrefs(p).excluded);
-      mem.channels[listId] = clone(kept);
-      p.channelCount = kept.length;
-      p.updatedAt = Date.now();
-      return clone(p);
+      const i = mem.playlists.findIndex((x) => x.id === listId);
+      if (i < 0) throw new Error('La lista ya no existe.');
+      const kept = filterExcluded(channels, getGroupPrefs(mem.playlists[i]).excluded);
+      const old = mem.channels[listId] || [];
+      const changed = !sameChannels(old, kept);
+      mem.playlists[i] = nextList(mem.playlists[i], kept.length);
+      if (changed) {
+        const favs: Favorite[] = [];
+        const recs: Recent[] = [];
+        mem.favorites.forEach((f) => f.listId === listId && favs.push(f));
+        mem.recents.forEach((x) => x.listId === listId && recs.push(x));
+        const map = relinkUrls(old, kept, (favs as Array<{ url: string; name: string }>).concat(recs));
+        favs.forEach((f) => {
+          const to = map.get(f.url);
+          if (!to) return;
+          mem.favorites.delete(itemKey(listId, f.url));
+          const k = itemKey(listId, to);
+          if (!mem.favorites.has(k)) mem.favorites.set(k, { ...f, url: to });
+        });
+        recs.sort((x, y) => x.watchedAt - y.watchedAt).forEach((x) => {
+          const to = map.get(x.url);
+          if (!to) return;
+          mem.recents.delete(itemKey(listId, x.url));
+          mem.recents.set(itemKey(listId, to), { ...x, url: to });
+        });
+        mem.channels[listId] = clone(kept);
+      }
+      return { playlist: clone(mem.playlists[i]), changed };
     },
   );
 }
@@ -881,6 +948,18 @@ export function getEpgForChannel(channelId: string): Promise<EpgProgramme[]> {
         onReq(t.objectStore(S_EPG).index('channelId').getAll(channelId), (r) => c.result((r as EpgProgramme[]).sort(sortFn)));
       }),
     () => clone(mem.epg.filter((p) => p.channelId === channelId)).sort(sortFn),
+  );
+}
+
+/** Todos los programas guardados que aún no han terminado (para la parrilla, la búsqueda y los deportes). */
+export function getEpgFrom(now: number): Promise<EpgProgramme[]> {
+  const alive = (p: EpgProgramme): boolean => p.stop > now;
+  return withBackend(
+    (d) =>
+      runTx<EpgProgramme[]>(d, [S_EPG], 'readonly', (t, c) => {
+        onReq(t.objectStore(S_EPG).getAll(), (r) => c.result((r as EpgProgramme[]).filter(alive)));
+      }),
+    () => clone(mem.epg.filter(alive)),
   );
 }
 

@@ -182,6 +182,12 @@ export function createMobileShell(app: AppContext): Shell {
     'div',
     { class: 'm-tools' },
     contBtn,
+    h(
+      'div',
+      { class: 'm-links' },
+      h('button', { class: 'btn', attrs: { type: 'button', 'data-focus-key': 'm-guide' }, on: { click: () => app.openPage('guide') } }, icon('calendar', { size: 20 }), 'Guía'),
+      h('button', { class: 'btn', attrs: { type: 'button', 'data-focus-key': 'm-sports' }, on: { click: () => app.openPage('sports') } }, icon('ball', { size: 20 }), 'Deportes'),
+    ),
     h('div', { class: 'm-searchrow' }, h('div', { class: 'searchbar' }, icon('search'), searchInput, clearBtn), recBtn),
   );
 

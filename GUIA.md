@@ -125,6 +125,24 @@ Una lista grande puede traer cientos de grupos que no quieres. Quitarlos hace qu
 
 Al abrir Tinta TV **siempre** ves la pantalla de inicio, sin que empiece ningún vídeo. En la tele, si activas en **Ajustes > Reproducción** «Al entrar en TV en directo, poner el último canal en la vista previa», al entrar en **TV en directo** la **vista previa** (la columna de la derecha) empieza con el último canal que viste y el foco queda en su fila; pulsa **OK** para verlo a pantalla completa. En el móvil no hay vista previa: ese ajuste no aparece y no se reproduce nada al abrir.
 
+### Si un canal no funciona
+
+Muchos canales vienen repetidos en varias versiones (SD, HD, FHD…). Tinta TV reintenta primero la que has puesto. Si no da imagen, o se para 3 veces en 5 minutos, pasa a **otra versión del mismo canal**, nunca a un canal distinto. Prueba cada una una sola vez; si ninguna va, se para y te lo dice. Se apaga en **Ajustes > Reproducción**.
+
+Con el botón **Versiones** (en el reproductor o debajo de Favoritos) puedes pulsar **Comprobar versiones**: las prueba de una en una, unos 10 segundos cada una, y las ordena de mejor a peor.
+
+### Actualización automática de las listas
+
+Las listas por URL y Xtream se actualizan solas una vez al día, al abrir la app o mientras está abierta. Los favoritos y los recientes se conservan. Si la suscripción caduca en 15 días o menos, el inicio te avisa.
+
+### Guía y deportes
+
+En **Guía** ves qué dan ahora y más tarde: flechas para moverte, **OK** para verlo. Arriba puedes buscar un programa o un equipo. En **Elegir deportes** marcas tus competiciones y solo esas salen en el inicio.
+
+### Temporizador
+
+En el reproductor, **Temporizador** para la emisión al cabo del tiempo que elijas o al acabar el programa. Avisa un minuto antes.
+
 ## 4. Listas a distancia, sin tocar el aparato
 
 Escribir direcciones y contraseñas con el mando es un suplicio. Tinta TV ofrece **tres caminos** (más un panel para el ordenador, al final) para añadir, cambiar o borrar listas desde otro sitio. Todos están en la pantalla **Gestión a distancia**:

@@ -22,6 +22,10 @@ import { captureFocus, clear, h, icon, restoreFocus, setFocusFallback } from './
 import type { FocusToken } from './ui/dom';
 import { toast } from './ui/toast';
 import { createPlayerView } from './ui/playerView';
+import { startListAuto } from './listAuto';
+import { onSleep } from './ui/sleepTimer';
+import './ui/guideView';
+import './ui/sportsView';
 import type { PlayerView } from './ui/playerView';
 import { createWelcome, isAbort, mountImportPage } from './ui/importView';
 import type { Welcome } from './ui/importView';
@@ -462,6 +466,8 @@ function boot(): void {
         updateWarning();
         focusRoot();
         startRemote(app);
+        startListAuto();
+        onSleep(() => closePlayer(false));
         startShell();
         // Al abrir siempre se ve el inicio, sin reproducir nada. El último canal solo se pone en la vista previa
         // al entrar en «TV en directo» (ajuste autoplayLast; ver tvLive.ts). Los enlaces de arranque siguen igual.

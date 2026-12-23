@@ -28,6 +28,14 @@ export interface XtreamCreds {
   password: string;
 }
 
+export interface ListAccount {
+  /** Fin de la suscripción en ms (0 = no caduca o no se sabe). */
+  expiresAt: number;
+  /** Conexiones simultáneas permitidas (0 = no se sabe). */
+  maxConnections: number;
+  checkedAt: number;
+}
+
 export interface Playlist {
   id: string;
   name: string;
@@ -38,6 +46,8 @@ export interface Playlist {
   createdAt: number;
   updatedAt: number;
   channelCount: number;
+  /** Datos de la cuenta que informa el proveedor (Xtream). */
+  account?: ListAccount;
   isDemo: boolean;
   /** U2: grupos ocultos (sus canales siguen guardados, fuera de la memoria activa). Ausente = ninguno. */
   hiddenGroups?: string[];
@@ -173,6 +183,14 @@ export interface Settings {
   remoteConfirm: boolean;
   /** Descargar y renovar sola la guía de programación. */
   autoGuide: boolean;
+  /** Si un canal está roto, pasar solo a otra versión del mismo canal. */
+  autoVersion: boolean;
+  /** Actualizar sola la lista una vez al día. */
+  autoLists: boolean;
+  /** Competiciones y deportes elegidos para el inicio (ids de sports.ts). */
+  sports: string[];
+  /** Mostrar también repeticiones, no solo directos. */
+  sportsReplays: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -193,6 +211,10 @@ export const DEFAULT_SETTINGS: Settings = {
   remoteIntervalMin: 60,
   remoteConfirm: true,
   autoGuide: true,
+  autoVersion: true,
+  autoLists: true,
+  sports: [],
+  sportsReplays: false,
 };
 
 /** Copia de seguridad .json (listas + favoritos + recientes + ajustes). */
@@ -227,6 +249,12 @@ export interface PlayerState {
   /** Mensaje de error legible en español. */
   error: string | null;
   audioTracks: AudioTrackInfo[];
+  /** Subtítulos que trae la emisión (vacío = ninguno); activo como mucho uno. */
+  subtitleTracks: AudioTrackInfo[];
+  /** Cortes de imagen con la emisión en marcha desde que se cargó el canal. */
+  freezes: number;
+  /** Con status 'error': true si el fallo no es de esta versión del canal (sin internet, contenido mixto). */
+  notChannelFault?: boolean;
 }
 
 export type ImportErrorKind =

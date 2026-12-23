@@ -345,4 +345,4 @@ export function mountEpgPage(host: HTMLElement, _app: AppContext): () => void {
   };
 }
 
-registerPage({ id: 'epg', title: 'Guía', icon: 'calendar', mount: mountEpgPage });
+registerPage({ id: 'epg', title: 'Ajustes de la guía', icon: 'calendar', mount: mountEpgPage });

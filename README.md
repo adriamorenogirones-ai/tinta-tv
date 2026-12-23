@@ -20,6 +20,10 @@ Tinta TV es solo un reproductor. No incluye, vende ni enlaza contenido de pago. 
 - **Grupos**: ocultar (reversible, en «Grupos ocultos») o borrar de verdad, y ambas cosas aligeran memoria y renders.
 - Favoritos, recientes, búsqueda sin acentos, ordenación, "Continuar viendo", guía automática (emparejada por nombre de canal, `src/epgAuto.ts`) o XMLTV propia.
 - Reproductor con HLS nativo primero y hls.js de reserva, reintentos con presupuesto de 14 s y error claro con «Reintentar» y «Siguiente canal».
+- **Versiones de un mismo canal** (`src/versions.ts`): si la actual está rota, pasa a otra del mismo canal (nunca a otro canal); «Comprobar versiones» las prueba de una en una y las ordena.
+- **Listas que se actualizan solas** una vez al día conservando favoritos y recientes (`src/listAuto.ts`, `src/relink.ts`), con aviso de caducidad de la suscripción.
+- **Guía en parrilla** con búsqueda de programas, y **deportes** elegidos por el usuario (`src/sports.ts`).
+- Subtítulos (si la emisión los trae en un formato que el navegador lee) y temporizador de apagado.
 - **AirPlay** desde Safari (solo con HLS nativo).
 - **Identificador de aparato** (por ejemplo `K7QD-M2XP`) y **gestión a distancia sin servidor propio**:
   1. enlaces y QR dirigidos a un aparato (añadir, modificar o borrar una lista);
@@ -27,7 +31,7 @@ Tinta TV es solo un reproductor. No incluye, vende ni enlaza contenido de pago. 
   3. en el APK, **gestión desde el móvil** en la misma wifi (PIN de 6 dígitos, QR, 10 minutos);
   4. **panel de control** (`https://USUARIO.github.io/tinta-tv/#panel`): edita desde el ordenador, con formularios, el Gist secreto que siguen los aparatos (API de GitHub con tu token clásico `gist`; sin servidor propio). El archivo se guarda **cifrado con una contraseña** (AES-256-GCM + PBKDF2, `src/cryptoBox.ts`); cada aparato la guarda en Gestión a distancia.
 - Copia de seguridad `.json` (con o sin contraseñas) y exportación `.m3u`.
-- Modo TV (mando/D-pad, foco siempre visible): pantalla de inicio con mosaicos (TV en directo, Favoritos, Recientes, Guía, Listas, Gestión a distancia), «TV en directo» en tres columnas con vista previa de vídeo (OK reproduce en la vista previa, OK otra vez amplía reutilizando el mismo vídeo) y reproductor con banda ahora/siguiente, panel «Lista de canales» y teclado numérico; y modo móvil (táctil, safe-areas), tema oscuro «Tinta» y alto contraste.
+- Modo TV (mando/D-pad, foco siempre visible): pantalla de inicio con TV en directo, Seguir viendo, Guía, «Deportes para ti» y tus canales, «TV en directo» en tres columnas con vista previa de vídeo (OK reproduce en la vista previa, OK otra vez amplía reutilizando el mismo vídeo) y reproductor con banda ahora/siguiente, panel de canales y teclado numérico; y modo móvil (táctil, safe-areas), tema oscuro «Tinta» y alto contraste.
 - PWA instalable con modo sin conexión para la interfaz, y APK de Android/Fire TV (Capacitor).
 
 ## Privacidad

@@ -6,13 +6,15 @@
  * de error, log ni almacenamiento ligero contiene URLs con usuario/contraseña.
  */
 import { MAX_LISTS, createImportError, isImportError } from './types';
+import type { Channel, ListAccount } from './types';
 import type { ImportError, ImportErrorKind, ParseReport, ParsedChannel, Playlist, PlaylistKind, XtreamCreds } from './types';
 import { parseM3U, toChannels } from './parser';
 import { addPlaylistWithChannels, getPlaylists, replaceChannels } from './db';
 import { DEMO_M3U, DEMO_NAME, DEMO_URL, ensureDemoFallback, newListId, saveDemoFromText } from './demo';
 import { isNativeApp, nativeGetText } from './nativeHttp';
 import { buildApiUrl, buildGetPhpUrl, chooseExt, convertLiveStreams, isNotApiError, parseAccountInfo, parseCategories } from './xtream';
-import type { XtreamExt, XtreamTarget } from './xtream';
+import type { XtreamAccount, XtreamExt, XtreamTarget } from './xtream';
+import { suspiciousShrink } from './relink';
 
 export { DEMO_URL, ensureDemoFallback };
 
@@ -38,6 +40,8 @@ export interface ImportResult {
   report: ParseReport;
   /** Solo importDemo: true si se usó la lista embebida porque la remota falló. */
   usedFallback?: boolean;
+  /** refreshList: la lista descargada es idéntica a la que había. */
+  unchanged?: boolean;
   /** Aviso para mostrar tras importar (p. ej. Xtream sin HLS o importado por get.php). */
   notice?: string;
 }
@@ -63,6 +67,8 @@ export interface ImportOptions {
   signal?: AbortSignal;
   /** Texto de progreso en castellano ("Descargando canales… 4,2 MB"). */
   onProgress?: (text: string) => void;
+  /** refreshList: rechaza una lista con menos de la mitad de canales que la guardada (actualización automática). */
+  guardShrink?: boolean;
 }
 
 /* ───────────────────────── Errores ───────────────────────── */
@@ -671,6 +677,7 @@ interface NewListSpec {
   kind: PlaylistKind;
   sourceUrl?: string;
   xtream?: XtreamCreds;
+  account?: ListAccount;
 }
 
 function saveNewList(text: string, spec: NewListSpec): Promise<ImportResult> {
@@ -712,6 +719,7 @@ function saveParsed(parsed: ReturnType<typeof parseOrFail>, spec: NewListSpec, n
   };
   if (spec.sourceUrl) playlist.sourceUrl = spec.sourceUrl;
   if (spec.xtream) playlist.xtream = spec.xtream;
+  if (spec.account) playlist.account = spec.account;
   return addPlaylistWithChannels(playlist, toChannels(id, parsed.channels)).then((saved) => ({ playlist: saved, report: parsed.report }));
 }
 
@@ -778,6 +786,7 @@ interface XtreamLoaded {
   channels: ParsedChannel[];
   report: ParseReport;
   notice?: string;
+  account?: ListAccount;
 }
 
 function mb(bytes: number): string {
@@ -906,7 +915,7 @@ function loadXtream(creds: XtreamCreds, opts: ImportOptions): Promise<XtreamLoad
               }
               if (conv.channels.length === 0) return loadXtreamGetPhp(t, opts);
               const notice = ext === 'ts' ? 'El servidor solo permite MPEG-TS (.ts), no HLS (.m3u8): puede que algunos canales no se reproduzcan en este dispositivo.' : undefined;
-              return { channels: conv.channels, report: conv.report, notice };
+              return { channels: conv.channels, report: conv.report, notice, account: { expiresAt: account.expiresAt, maxConnections: account.maxConnections, checkedAt: Date.now() } };
             },
             (e: unknown) => {
               if (isAbortErr(e)) throw e;
@@ -931,7 +940,7 @@ function isAuthErr(e: unknown): boolean {
 function saveXtreamLoaded(loaded: XtreamLoaded, clean: XtreamCreds, name: string | undefined, fallbackName: string, opts: ImportOptions): Promise<ImportResult> {
   if (opts.onProgress) opts.onProgress('Guardando la lista…');
   return getPlaylists().then((lists) => {
-    const spec: NewListSpec = { name: cleanName(name, fallbackName), kind: 'xtream', xtream: clean };
+    const spec: NewListSpec = { name: cleanName(name, fallbackName), kind: 'xtream', xtream: clean, account: loaded.account };
     return saveParsed({ channels: loaded.channels, report: loaded.report }, spec, uniqueName(spec.name, lists)).then((r) => {
       if (loaded.notice) r.notice = loaded.notice;
       return r;
@@ -979,9 +988,15 @@ export function importDemo(opts: { signal?: AbortSignal } = {}): Promise<ImportR
  */
 export function refreshList(playlist: Playlist, opts: ImportOptions = {}): Promise<ImportResult> {
   if (playlist.isDemo || playlist.kind === 'demo') return importDemo({ signal: opts.signal });
+  const checkShrink = (list: XtreamLoaded['channels']): Channel[] => {
+    if (opts.guardShrink && suspiciousShrink(playlist.channelCount, list.length)) {
+      throw createImportError('empty', 'El servidor ha enviado muchos menos canales que antes (' + list.length + '): se mantiene la lista que tenías. Puedes actualizarla a mano desde Listas.');
+    }
+    return toChannels(playlist.id, list);
+  };
   const finish = (loaded: XtreamLoaded): Promise<ImportResult> =>
-    replaceChannels(playlist.id, toChannels(playlist.id, loaded.channels)).then((saved) => {
-      const r: ImportResult = { playlist: saved, report: loaded.report };
+    replaceChannels(playlist.id, checkShrink(loaded.channels), loaded.account).then((saved) => {
+      const r: ImportResult = { playlist: saved.playlist, report: loaded.report, unchanged: !saved.changed };
       if (loaded.notice) r.notice = loaded.notice;
       return r;
     });
@@ -1001,8 +1016,22 @@ export function refreshList(playlist: Playlist, opts: ImportOptions = {}): Promi
   if (xt) return loadXtream(xt, opts).then(finish);
   return fetchText(url, { timeoutMs: opts.timeoutMs, signal: opts.signal }).then((text) => {
     const parsed = parseOrFail(text);
-    return replaceChannels(playlist.id, toChannels(playlist.id, parsed.channels)).then((saved) => ({ playlist: saved, report: parsed.report }));
+    return replaceChannels(playlist.id, checkShrink(parsed.channels)).then((saved) => ({ playlist: saved.playlist, report: parsed.report, unchanged: !saved.changed }));
   });
+}
+
+/** Estado de la cuenta (caducidad y conexiones). null si la lista no es Xtream. */
+export function fetchXtreamAccount(playlist: Playlist): Promise<XtreamAccount | null> {
+  let creds: XtreamCreds | null = playlist.xtream || null;
+  if (!creds && playlist.sourceUrl) creds = parseXtreamUrl(playlist.sourceUrl);
+  if (!creds) return Promise.resolve(null);
+  let url: string;
+  try {
+    url = buildApiUrl(xtreamTarget(creds));
+  } catch (_e) {
+    return Promise.resolve(null);
+  }
+  return fetchJson(url, { timeoutMs: 8000, connectTimeoutMs: 8000, maxBytes: XTREAM_INFO_MAX_BYTES }).then((info) => parseAccountInfo(info, Math.floor(Date.now() / 1000)));
 }
 
 export { DEMO_NAME };

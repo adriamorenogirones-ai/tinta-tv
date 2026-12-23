@@ -21,6 +21,10 @@ import type { AspectSetting, Channel, PlayerState } from '../types';
 import { AIRPLAY_ACTIVE_MESSAGE, airPlayNotice, createAirPlay } from '../airplay';
 import type { AirPlayController } from '../airplay';
 import { createPlayer } from '../player';
+import { versionCount } from '../versionStore';
+import { createVersionGuard } from './versionGuard';
+import { openVersions } from './versionsView';
+import { onSleepChange, openSleepMenu, sleepLabel } from './sleepTimer';
 import type { Player } from '../player';
 import { getSettings, updateSettings } from '../settings';
 import { getNowNext, subscribeEpg } from '../epg';
@@ -216,7 +220,13 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     icon('airplay', { size: 24 }),
     h('span', { class: 'btn-label', text: 'AirPlay' }),
   );
-  const controls = h('div', { class: 'player-controls' }, prevBtn, playBtn, nextBtn, muteBtn, volume, aspectBtn, audioBtn, airplayBtn);
+  const verLabel = h('span', { class: 'btn-label' });
+  const verBtn = h('button', { class: 'btn hidden', attrs: { type: 'button', title: 'Versiones del canal' }, on: { click: () => showVersions() } }, icon('layers', { size: 24 }), verLabel);
+  const subsLabel = h('span', { class: 'btn-label' });
+  const subsBtn = h('button', { class: 'btn hidden', attrs: { type: 'button' }, on: { click: () => cycleSubs() } }, icon('subtitles', { size: 24 }), subsLabel);
+  const sleepText = h('span', { class: 'btn-label' });
+  const sleepBtn = h('button', { class: 'btn', attrs: { type: 'button' }, on: { click: () => openSleepMenu(programmeEnd) } }, icon('moon', { size: 24 }), sleepText);
+  const controls = h('div', { class: 'player-controls' }, prevBtn, playBtn, nextBtn, muteBtn, volume, aspectBtn, audioBtn, subsBtn, verBtn, sleepBtn, airplayBtn);
 
   /* TV: banda informativa (reproducir/pausa, logo, Ahora con progreso, Siguiente) y fila de acciones con icono + texto. */
   const tvPlayIcon = icon('play', { size: 32 });
@@ -245,18 +255,21 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   );
   const tvBand = h('div', { class: 'player-tvband' }, tvPlayBtn, bandLogo, bandInfo);
 
-  function actionBtn(ic: 'prev' | 'next' | 'menu' | 'aspect' | 'audio' | 'airplay', label: string, onClick: () => void, extra?: string): { btn: HTMLButtonElement; label: HTMLElement } {
+  function actionBtn(ic: 'prev' | 'next' | 'menu' | 'aspect' | 'audio' | 'airplay' | 'layers' | 'subtitles' | 'moon', label: string, onClick: () => void, extra?: string): { btn: HTMLButtonElement; label: HTMLElement } {
     const lab = h('span', { class: 'btn-label', text: label });
     const btn = h('button', { class: 'btn player-act' + (extra ? ' ' + extra : ''), attrs: { type: 'button' }, on: { click: onClick } }, icon(ic, { size: 22 }), lab);
     return { btn, label: lab };
   }
-  const aPrev = actionBtn('prev', 'Canal anterior', () => go(-1));
-  const aList = actionBtn('menu', 'Lista de canales', () => openPanel());
+  const aPrev = actionBtn('prev', 'Anterior', () => go(-1));
+  const aList = actionBtn('menu', 'Canales', () => openPanel());
   const aAspect = actionBtn('aspect', 'Formato', () => cycleAspect());
   const aAudio = actionBtn('audio', 'Audio', () => cycleAudio(), 'hidden');
   const aAir = actionBtn('airplay', 'AirPlay', () => pickAirPlay(), 'hidden');
-  const aNext = actionBtn('next', 'Siguiente canal', () => go(1));
-  const tvActions = h('div', { class: 'player-tvactions' }, aPrev.btn, aList.btn, aAspect.btn, aAudio.btn, aAir.btn, aNext.btn);
+  const aVer = actionBtn('layers', 'Versiones', () => showVersions(), 'hidden');
+  const aSubs = actionBtn('subtitles', 'Subtítulos', () => cycleSubs(), 'hidden');
+  const aSleep = actionBtn('moon', 'Temporizador', () => openSleepMenu(programmeEnd));
+  const aNext = actionBtn('next', 'Siguiente', () => go(1));
+  const tvActions = h('div', { class: 'player-tvactions' }, aPrev.btn, aList.btn, aVer.btn, aAspect.btn, aAudio.btn, aSubs.btn, aSleep.btn, aAir.btn, aNext.btn);
 
   const bottom = h('div', { class: 'player-bottom' }, controls, tvBand, tvActions);
 
@@ -273,13 +286,80 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   const panelTitle = h('div', { class: 'player-panel-title', text: 'Lista de canales' });
   const panel = h('aside', { class: 'player-panel hidden', attrs: { 'aria-label': 'Lista de canales' } }, panelTitle, panelList);
 
+  const subsBox = h('div', { class: 'player-subs hidden' });
   const ui = h('div', { class: 'player-ui' }, top, statusBox, bottom, zap, digits);
-  const el = h('div', { class: 'player', attrs: { tabindex: -1, role: 'region', 'aria-label': 'Reproductor', 'data-nav-scope': 'player' } }, ui, panel);
+  const el = h('div', { class: 'player', attrs: { tabindex: -1, role: 'region', 'aria-label': 'Reproductor', 'data-nav-scope': 'player' } }, subsBox, ui, panel);
   // El <video> va primero dentro de `.player` (así el aspecto se resuelve por CSS). Con un motor prestado se mueve en start().
   if (!loan) el.insertBefore(video, el.firstChild);
 
   // El motor se crea con el <video> ya dentro de `.player`.
   const player: Player = loan ? loan.player : createPlayer(video, { getSettings, onState: (s) => onPlayerState(s) });
+
+  /* ---------------- versiones del canal, subtítulos y temporizador ---------------- */
+  let programmeEnd = 0;
+  const guard = createVersionGuard({ player, onSwitch: (ch) => showAs(ch) });
+  cleanups.push(() => guard.destroy());
+  player.setOnSubtitle((t) => {
+    subsBox.textContent = t;
+    subsBox.classList.toggle('hidden', t === '');
+  });
+  cleanups.push(() => player.setOnSubtitle(null));
+  function paintSleep(): void {
+    sleepText.textContent = sleepLabel();
+    aSleep.label.textContent = sleepLabel();
+  }
+  cleanups.push(onSleepChange(paintSleep));
+
+  /** El canal que se ve pasa a ser otra versión del mismo (sin tocar el motor). */
+  function showAs(ch: Channel): void {
+    channel = ch;
+    recorded = false;
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].url === ch.url && list[i].listId === ch.listId) {
+        index = i;
+        break;
+      }
+    }
+    updateHeader();
+    refreshBand(false);
+    notifyChannel();
+  }
+
+  function showVersions(): void {
+    window.clearTimeout(hideTimer);
+    openVersions({
+      channel,
+      release: () => player.stop(),
+      onPick: (ch) => {
+        if (destroyed) return;
+        const st = player.getState();
+        if (st.channel && st.channel.url === ch.url && st.status === 'playing') return;
+        guard.begin(ch);
+        showAs(ch);
+        player.load(ch);
+        showUi();
+      },
+      onCancel: (tested) => {
+        if (destroyed) return;
+        if (tested) {
+          guard.begin(channel);
+          player.load(channel);
+        }
+        showUi();
+      },
+    });
+  }
+
+  function cycleSubs(): void {
+    const tracks = state ? state.subtitleTracks : [];
+    if (tracks.length === 0) return;
+    let cur = -1;
+    for (let i = 0; i < tracks.length; i++) if (tracks[i].active) cur = i;
+    const next = cur + 1 < tracks.length ? tracks[cur + 1] : null;
+    player.setSubtitleTrack(next ? next.id : -1);
+    toast(next ? 'Subtítulos: ' + next.label : 'Subtítulos desactivados', { kind: 'info', duration: 2000 });
+    showUi();
+  }
 
   /* ---------------- AirPlay (solo Safari) ---------------- */
   let airplayWireless = false;
@@ -344,6 +424,11 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     aPrev.btn.disabled = !multi;
     aNext.btn.disabled = !multi;
     aList.btn.disabled = !multi;
+    const n = versionCount(channel);
+    verBtn.classList.toggle('hidden', n < 2);
+    aVer.btn.classList.toggle('hidden', n < 2);
+    verLabel.textContent = 'Versiones (' + n + ')';
+    aVer.label.textContent = 'Versiones (' + n + ')';
   }
 
   /* ---------------- TV: banda ahora/siguiente y rótulo de zapping ---------------- */
@@ -388,6 +473,7 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     getNowNext(ch).then(
       (nn) => {
         if (destroyed || tok !== bandToken || ch !== channel) return;
+        programmeEnd = nn.now ? nn.now.stop : 0;
         paintBand(nn.now || nn.next ? describeNowNext(nn, Date.now()) : null);
         setText(zapNow, nowLineText(nn) || '');
       },
@@ -547,6 +633,8 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     channel = list[i];
     recorded = false;
     updateHeader();
+    programmeEnd = 0;
+    guard.begin(channel);
     player.load(channel);
     if (isTv() && !uiVisible) {
       // TV con los controles ocultos: solo un rótulo compacto unos segundos (los controles no reaparecen).
@@ -579,7 +667,8 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
 
   function retry(): void {
     recorded = false;
-    player.retry();
+    guard.begin(channel);
+    player.load(channel);
     showUi();
   }
 
@@ -649,6 +738,8 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
 
   function onPlayerState(st: PlayerState): void {
     if (destroyed) return;
+    // Canal roto con otras versiones: el guardián ya está cargando la siguiente (y su estado ya se ha pintado).
+    if (guard.onState(st)) return;
     const prev = state;
     state = st;
     const s = st.status;
@@ -667,7 +758,7 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     } else if (s === 'retrying') {
       setStatus('retrying', progressText(s, st.attempt, st.maxAttempts), st.error || '');
     } else if (s === 'error') {
-      setStatus('error', 'No se puede reproducir este canal', st.error || 'Error desconocido');
+      setStatus('error', 'No se puede reproducir este canal', guard.verdict() || st.error || 'Error desconocido');
     } else if (blocked) {
       setStatus('autoplay', st.error || AUTOPLAY_MESSAGE, '');
     } else {
@@ -688,6 +779,16 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
       audioBtn.setAttribute('aria-label', 'Pista de audio: ' + active.label + '. Pulsa para cambiar');
       aAudio.label.textContent = 'Audio: ' + active.label;
       aAudio.btn.setAttribute('aria-label', 'Pista de audio: ' + active.label + '. Pulsa para cambiar');
+    }
+
+    const subs = st.subtitleTracks;
+    subsBtn.classList.toggle('hidden', subs.length === 0);
+    aSubs.btn.classList.toggle('hidden', subs.length === 0);
+    if (subs.length > 0) {
+      let on = '';
+      for (let i = 0; i < subs.length; i++) if (subs[i].active) on = subs[i].label;
+      subsLabel.textContent = on || 'Subtítulos';
+      aSubs.label.textContent = 'Subtítulos: ' + (on || 'no');
     }
 
     if (s === 'playing' && !recorded && st.channel === channel) {
@@ -924,6 +1025,7 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
 
   clockTimer = window.setInterval(() => {
     updateClock();
+    paintSleep();
     refreshBand(false);
   }, 15000);
   cleanups.push(() => window.clearInterval(clockTimer));
@@ -964,6 +1066,7 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   updateVolumeUi();
   updateClock();
   updateHeader();
+  paintSleep();
   setVisible(true);
 
   return {
@@ -987,6 +1090,7 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
         player.setAspect(getSettings().aspect);
         updateAspectLabel();
         loan.adopted();
+        guard.begin(channel);
         const st = player.getState();
         if (st.channel === channel && st.status !== 'idle') {
           updateHeader();

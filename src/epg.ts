@@ -461,7 +461,7 @@ function autoIdOf(name: string): string {
 type GuideChannel = Pick<Channel, 'tvgId' | 'name'>;
 
 /** Clave con la que buscar la guía de un canal: su nombre en la guía automática, su tvg-id en una importada. '' = no tiene. */
-function guideIdOf(ch: GuideChannel): string {
+export function guideIdOf(ch: GuideChannel): string {
   if (!meta) return '';
   const id = meta.auto ? autoIdOf(ch.name) : normalizeTvgId(ch.tvgId);
   return id && idSet.has(id) ? id : '';

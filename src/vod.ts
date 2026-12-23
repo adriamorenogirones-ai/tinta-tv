@@ -231,6 +231,25 @@ function target(p: Playlist): XtreamTarget {
   return xtreamTargetOf(p.xtream);
 }
 
+/**
+ * Catálogos de varios MB: en el APK, pasar la respuesta por el puente nativo tarda 9 s y la descarga directa 1,4 s. Si la
+ * directa falla (servidor sin CORS), se usa la de siempre.
+ */
+function bigJson(url: string): Promise<unknown> {
+  if (typeof fetch !== 'function') return fetchJson(url, OPTS);
+  const direct = new Promise<unknown>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), 25000);
+    fetch(url, { cache: 'no-store', credentials: 'omit' })
+      .then((r) => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json() as Promise<unknown>;
+      })
+      .then(resolve, reject)
+      .then(() => clearTimeout(timer));
+  });
+  return direct.catch(() => fetchJson(url, OPTS));
+}
+
 /** Catálogo entero (se descarga una vez y dura mientras la app siga abierta, hasta 6 horas). */
 export function loadCatalog(p: Playlist, kind: VodKind): Promise<Catalog> {
   const key = p.id + '|' + kind;
@@ -239,8 +258,8 @@ export function loadCatalog(p: Playlist, kind: VodKind): Promise<Catalog> {
   const t = target(p);
   const cats = kind === 'movie' ? 'get_vod_categories' : 'get_series_categories';
   const list = kind === 'movie' ? 'get_vod_streams' : 'get_series';
-  const pr = fetchJson(buildApiUrl(t, cats), OPTS).then((cj) =>
-    fetchJson(buildApiUrl(t, list), OPTS).then((lj) => {
+  const pr = bigJson(buildApiUrl(t, cats)).then((cj) =>
+    bigJson(buildApiUrl(t, list)).then((lj) => {
       const items = parseVodItems(lj, kind);
       const count: { [id: string]: number } = Object.create(null);
       for (let i = 0; i < items.length; i++) count[items[i].category] = (count[items[i].category] || 0) + 1;

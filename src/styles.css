@@ -4855,6 +4855,10 @@ input[type='checkbox'] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* El nombre de la lista puede ser un dominio largo; los avisos sí ocupan dos líneas. */
+.home-pill:first-child .home-pill-text {
+  white-space: nowrap;
+}
 .home-pill-ok .icon {
   color: var(--ok);
 }

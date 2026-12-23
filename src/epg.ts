@@ -923,7 +923,7 @@ registerPlayerExtension((api) => {
       fill.style.height = '100%';
       fill.style.width = pct + '%';
       fill.style.borderRadius = '2px';
-      fill.style.background = '#C8A15A';
+      fill.style.background = '#FFA64D';
       bar.appendChild(fill);
       slot.appendChild(bar);
     }

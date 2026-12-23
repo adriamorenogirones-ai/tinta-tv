@@ -9,8 +9,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const BG = [18, 18, 18]; // #121212 (Tinta)
-const OCRE = [200, 161, 90]; // #C8A15A
+const BG = [18, 47, 69]; // #122F45
+const OCRE = [255, 166, 77]; // #FFA64D
 const BONE = [237, 234, 228]; // #EDEAE4
 
 const CRC = (() => {
@@ -203,14 +203,14 @@ function svgMark(size, s) {
   const hgt = 2 * MARK.hy * k - MARK.stroke * k;
   return (
     `<rect x="${num(c - MARK.hx * k + (MARK.stroke * k) / 2)}" y="${num(c - MARK.hy * k + (MARK.stroke * k) / 2)}" width="${num(w)}" height="${num(hgt)}" rx="${num((MARK.r - MARK.stroke / 2) * k)}" fill="none" stroke="#EDEAE4" stroke-width="${num(MARK.stroke * k)}"/>` +
-    `<circle cx="${num(c + MARK.dx * k)}" cy="${num(c + MARK.dy * k)}" r="${num(MARK.dr * k)}" fill="#C8A15A"/>`
+    `<circle cx="${num(c + MARK.dx * k)}" cy="${num(c + MARK.dy * k)}" r="${num(MARK.dr * k)}" fill="#FFA64D"/>`
   );
 }
 const head = (vb) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vb} ${vb}">`;
-writeFileSync(join(pub, 'icon.svg'), `${head(512)}<rect width="512" height="512" rx="24" fill="#121212"/>${svgMark(512, 0.9)}</svg>\n`);
-writeFileSync(join(pub, 'icon-maskable.svg'), `${head(512)}<rect width="512" height="512" fill="#121212"/>${svgMark(512, 0.72)}</svg>\n`);
+writeFileSync(join(pub, 'icon.svg'), `${head(512)}<rect width="512" height="512" rx="24" fill="#122F45"/>${svgMark(512, 0.9)}</svg>\n`);
+writeFileSync(join(pub, 'icon-maskable.svg'), `${head(512)}<rect width="512" height="512" fill="#122F45"/>${svgMark(512, 0.72)}</svg>\n`);
 // favicon: marca más grande para que se lea a 16 px (el trazo y la gota se mantienen sólidos)
-writeFileSync(join(ROOT, 'public', 'favicon.svg'), `${head(64)}<rect width="64" height="64" rx="6" fill="#121212"/>${svgMark(64, 1.08)}</svg>\n`);
+writeFileSync(join(ROOT, 'public', 'favicon.svg'), `${head(64)}<rect width="64" height="64" rx="6" fill="#122F45"/>${svgMark(64, 1.08)}</svg>\n`);
 
 // ---- salida Android ----
 const res = join(ROOT, 'android', 'app', 'src', 'main', 'res');
@@ -226,7 +226,7 @@ if (existsSync(res)) {
   }
   writeFileSync(
     join(res, 'values', 'ic_launcher_background.xml'),
-    '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#121212</color>\n</resources>\n',
+    '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#122F45</color>\n</resources>\n',
   );
   for (const f of [join(res, 'drawable-v24', 'ic_launcher_foreground.xml'), join(res, 'drawable', 'ic_launcher_background.xml')]) {
     if (existsSync(f)) rmSync(f);

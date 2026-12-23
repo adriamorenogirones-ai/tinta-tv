@@ -150,7 +150,7 @@ export function updateLogo(el: HTMLElement, name: string, url: string): void {
   if (st.name !== name) {
     st.name = name;
     st.initials.textContent = initialsOf(name);
-    el.style.backgroundColor = 'hsl(36,' + (6 + (hueOf(name) % 5)) + '%,' + (20 + (hueOf(name) % 4)) + '%)';
+    el.style.backgroundColor = 'hsl(207,' + (38 + (hueOf(name) % 9)) + '%,' + (20 + (hueOf(name) % 6)) + '%)';
   }
   const u = (url || '').trim();
   const next = u && usableLogoUrl(u) && !failed.has(u) ? u : '';

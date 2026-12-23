@@ -25,7 +25,7 @@ Los nombres entre «comillas» o en **negrita** son los que verás escritos en l
 - **No vale para instalar el APK** un Fire TV con **Vega OS**, el sistema nuevo de Amazon en algunos modelos recientes (por ejemplo, el Fire TV Stick 4K Select). Ahí no se pueden instalar archivos APK. Usa el navegador **Silk** (ver más abajo).
 - Cómo saber cuál tienes: **Ajustes > Mi Fire TV > Acerca de** muestra la versión del sistema.
 
-> Importante: el APK de Tinta TV **no se ha probado en un Fire TV real**. Está preparado y revisado, pero quien lo compile por primera vez debe comprobar que arranca (ver el README del proyecto).
+> El APK se ha probado en un Fire TV Stick con Fire OS 6 (Android 7.1). En otros modelos debería ir igual, pero no está comprobado.
 
 ### Opción A: instalar el APK con Downloader (recomendada)
 
@@ -135,6 +135,17 @@ Con el botón **Versiones** (en el reproductor o debajo de Favoritos) puedes pul
 
 Las listas por URL y Xtream se actualizan solas una vez al día, al abrir la app o mientras está abierta. Los favoritos y los recientes se conservan. Si la suscripción caduca en 15 días o menos, el inicio te avisa.
 
+
+### Películas y series
+
+Si tu lista es de tipo **Xtream** y tu proveedor las incluye, en el inicio aparecen **Películas** y **Series**.
+
+- A la izquierda están las categorías; a la derecha, los carteles. Arriba puedes buscar por título. La categoría de adultos sale la última y no aparece en las búsquedas.
+- En la ficha pulsa **Ver**. En las series, al acabar un episodio empieza el siguiente.
+- Mientras la ves: **izquierda** retrocede 10 segundos, **derecha** avanza 30, y **OK** muestra los controles (audio, subtítulos y la barra).
+- Si la dejas a medias, la encuentras abajo en el inicio y en **Seguir viendo**, y sigue donde estaba.
+- En la tele hace falta la versión **1.1.0** o posterior de la app (APK). En un navegador solo se ven los títulos cuyo formato admita ese navegador.
+
 ### Guía y deportes
 
 En **Guía** ves qué dan ahora y más tarde: flechas para moverte, **OK** para verlo. Arriba puedes buscar un programa o un equipo. En **Elegir deportes** marcas tus competiciones y solo esas salen en el inicio.
@@ -176,7 +187,7 @@ Cada aparato con Tinta TV tiene un **código corto**, por ejemplo **K7QD-M2XP**.
    - **Borrar**: indica qué lista.
 5. Para poder modificar o borrar luego, **ponle una «Referencia»** al añadirla: un nombre corto sin espacios (letras, números, punto, guion o guion bajo, hasta 40), por ejemplo `casa-1`. Si no, puedes localizar la lista por su **URL actual**, o por **Servidor actual (Xtream)** y **Usuario actual (Xtream)**.
 6. Pulsa **Crear enlace y QR**. Sale el QR y el enlace, con **Copiar enlace** y **Ocultar**.
-7. Para crear enlaces, la app necesita saber su propia dirección web. Si lo pide, escríbela en **Ajustes > Dirección pública de la app** (no hace falta si usas Tinta TV desde su web https).
+7. Para crear enlaces, la app necesita saber su propia dirección web. Si lo pide, escríbela en **Ajustes > Mostrar opciones avanzadas > Dirección pública de la app** (no hace falta si usas Tinta TV desde su web https).
 
 **Abrirlo en el aparato destino** (tiene que ser **allí**; en otro no hace nada):
 
@@ -335,7 +346,7 @@ Se apaga con **Detener**, al salir de la pantalla o de la app y, en cualquier ca
 
 ## 5. Copias de seguridad
 
-En **Ajustes > Copia de seguridad** (y en la pantalla **Listas**):
+En **Ajustes > Mostrar opciones avanzadas > Copia de seguridad**:
 
 - **Exportar copia**: guarda un archivo `.json` con listas, canales, favoritos, recientes y ajustes.
 - **Importar copia** o **Pegar copia**: lo recupera. **Reemplaza todo lo que tienes.**

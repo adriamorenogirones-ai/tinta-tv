@@ -26,6 +26,8 @@ import { startListAuto } from './listAuto';
 import { onSleep } from './ui/sleepTimer';
 import './ui/guideView';
 import './ui/sportsView';
+import './ui/vodView';
+import { recoverVodProgress } from './vodPlay';
 import type { PlayerView } from './ui/playerView';
 import { createWelcome, isAbort, mountImportPage } from './ui/importView';
 import type { Welcome } from './ui/importView';
@@ -469,6 +471,7 @@ function boot(): void {
         startListAuto();
         onSleep(() => closePlayer(false));
         startShell();
+        recoverVodProgress();
         // Al abrir siempre se ve el inicio, sin reproducir nada. El último canal solo se pone en la vista previa
         // al entrar en «TV en directo» (ajuste autoplayLast; ver tvLive.ts). Los enlaces de arranque siguen igual.
         consumeLaunchLink(app);

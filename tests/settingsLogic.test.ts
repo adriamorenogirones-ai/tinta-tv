@@ -50,8 +50,9 @@ describe('tema de alto contraste (.theme-contrast)', () => {
     expect(contrastRatio(hc['accent-ink'], hc['accent'])).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(hc['err-ink'], hc['err'])).toBeGreaterThanOrEqual(4.5);
   });
-  it('sin degradados ni cian/violeta en la hoja de estilos', () => {
-    expect(/gradient/i.test(css.replace(/\/\*[\s\S]*?\*\//g, ''))).toBe(false);
+  it('un solo degradado (el fondo), y liso en alto contraste; sin cian/violeta', () => {
+    expect((css.replace(/\/\*[\s\S]*?\*\//g, '').match(/gradient\(/g) || []).length).toBe(1);
+    expect(css.slice(css.indexOf('.theme-contrast {'))).toMatch(/--page: #000000;/);
     expect(/22d3ee|8b5cf6|67e8f9/i.test(css)).toBe(false);
   });
 });

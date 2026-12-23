@@ -4,7 +4,6 @@
  */
 import { refreshList } from '../importers';
 import { listProblem, shortDate } from '../listAuto';
-import { createBackupRow } from '../backup';
 import type { Playlist } from '../types';
 import { formatReport } from '../parser';
 import { deleteListWithUndo, getActiveId, getLists, refreshedList, renameList, setActiveList, subscribeState } from '../state';
@@ -70,15 +69,11 @@ export function mountListsPage(host: HTMLElement, app: AppContext): () => void {
   /** Lista que se está activando ahora mismo (null si no hay cambio en curso). */
   let switchingTo: string | null = null;
   const actionsRow = h('div', { class: 'import-actions' }, addBtn);
-  // T12: acceso a la guía EPG (solo si la página está registrada).
-  if (hasPage('epg')) {
-    actionsRow.appendChild(h('button', { class: 'btn', text: 'Ajustes de la guía', attrs: { type: 'button', 'data-focus-key': 'lists-epg' }, on: { click: () => app.openPage('epg') } }));
-  }
   // U6: gestión a distancia (enlaces dirigidos y configuración remota).
   if (hasPage('remote')) {
     actionsRow.appendChild(h('button', { class: 'btn', text: 'Gestión a distancia', attrs: { type: 'button', 'data-focus-key': 'lists-remote' }, on: { click: () => app.openPage('remote') } }));
   }
-  host.appendChild(h('div', { class: 'lists-page' }, actionsRow, createBackupRow(), box));
+  host.appendChild(h('div', { class: 'lists-page' }, actionsRow, box));
 
   function btn(label: string, key: string, onClick: () => void, extra?: string): HTMLButtonElement {
     return h('button', { class: 'btn' + (extra ? ' ' + extra : ''), text: label, attrs: { type: 'button', 'data-focus-key': key }, on: { click: onClick } });

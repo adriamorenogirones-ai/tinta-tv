@@ -1,38 +1,12 @@
-/** Páginas «Deportes» (lo que viene de las competiciones elegidas) y «Elegir deportes», y la tarjeta de un partido. */
-import { formatHm } from '../epgLogic';
+/** Páginas «Deportes» (lo que viene de las competiciones elegidas) y «Elegir deportes». */
 import { subscribeEpg } from '../epg';
 import { loadEvents } from '../guideData';
-import type { HomeEvent } from '../guideData';
 import { getSettings, subscribe as subscribeSettings, updateSettings } from '../settings';
-import { SPORT_SECTIONS, dayLabel, sportLabel } from '../sports';
+import { SPORT_SECTIONS, dayLabel } from '../sports';
 import { clear, h } from './dom';
-import { openProgramme } from './programme';
 import { emptyState, registerPage } from './shared';
 import type { AppContext } from './shared';
-
-export function eventCard(app: AppContext, e: HomeEvent, key: string, onOpen?: () => void): HTMLButtonElement {
-  const now = Date.now();
-  const on = e.start <= now;
-  const when = on ? (e.live ? 'En directo' : 'Ahora (repetición)') : dayLabel(e.start, now) + ' · ' + formatHm(e.start) + (e.live ? '' : ' (repetición)');
-  const ch = e.channel.name.replace(/^ES\s*[-|:]\s*/, '');
-  return h(
-    'button',
-    {
-      class: 'ev-card' + (on && e.live ? ' is-live' : ''),
-      attrs: { type: 'button', 'data-focus-key': key, 'aria-label': e.title + ', ' + e.sub + ', ' + when + ', ' + ch },
-      on: {
-        click: () => {
-          if (onOpen) onOpen();
-          openProgramme(app, { title: e.title, sub: e.sub, start: e.start, stop: e.stop, channel: e.channel });
-        },
-      },
-    },
-    h('span', { class: 'ev-when' }, on && e.live ? h('span', { class: 'dot' }) : null, when),
-    h('span', { class: 'ev-title', text: e.title }),
-    h('span', { class: 'ev-sub', text: e.sub || sportLabel(e.sport) }),
-    h('span', { class: 'ev-ch', text: ch }),
-  );
-}
+import { eventCard } from './sportsCard';
 
 function mountSports(host: HTMLElement, app: AppContext): () => void {
   let destroyed = false;

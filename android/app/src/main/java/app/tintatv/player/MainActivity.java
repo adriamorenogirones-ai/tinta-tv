@@ -39,7 +39,7 @@ import java.util.Map;
  *    - En respaldo, al volver a la app tras más de 60 s se reintenta la web; con la web publicada, tras más de 30 min en
  *      segundo plano se recarga la página sin caché (así las mejoras llegan aunque Fire TV no cierre la app).
  *
- * 3) Registro de los plugins locales (LanManager, TintaShell) ANTES de super.onCreate.
+ * 3) Registro de los plugins locales (LanManager, TintaShell, TintaVod) ANTES de super.onCreate.
  *
  * Seguridad (ver SECURITY.md): el JavaScript que se evalúa es una constante, nunca se concatena nada externo.
  * El WebView no necesita leer file:// ni content:// (Capacitor sirve los recursos por interceptación de peticiones),
@@ -65,6 +65,7 @@ public class MainActivity extends BridgeActivity {
         // TintaShell = modo de arranque e identificador de aparato compartido entre web publicada y copia instalada).
         registerPlugin(LanManagerPlugin.class);
         registerPlugin(TintaShellPlugin.class);
+        registerPlugin(TintaVodPlugin.class);
         if (savedInstanceState == null) {
             // Arranque nuevo (no la recreación que provoca fallbackToBundled/retryRemote, que sí lleva estado guardado).
             TintaShellPlugin.forceLocal = false;
@@ -193,6 +194,11 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onRestart() {
         super.onRestart();
+        if (VodActivity.opened) {
+            // Se vuelve de ver una película: la página sigue donde estaba, no se recarga.
+            VodActivity.opened = false;
+            return;
+        }
         long away = SystemClock.elapsedRealtime() - stoppedAt;
         String mode = TintaShellPlugin.getMode();
         if (TintaShellPlugin.MODE_FALLBACK.equals(mode) && away > FALLBACK_RETRY_AFTER_MS) {

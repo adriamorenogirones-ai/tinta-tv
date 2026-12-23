@@ -204,7 +204,6 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
   const modeSeg = createSeg<ModeSetting>({
     label: 'Modo de interfaz',
     key: 'mode',
-    autofocus: true,
     options: [
       { value: 'auto', label: 'Automático' },
       { value: 'tv', label: 'TV' },
@@ -226,6 +225,7 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
   const themeSeg = createSeg<ThemeSetting>({
     label: 'Tema',
     key: 'theme',
+    autofocus: true,
     options: [
       { value: 'dark', label: 'Oscuro' },
       { value: 'contrast', label: 'Alto contraste' },
@@ -251,9 +251,8 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
   });
   const screenPanel = panel(
     'Pantalla',
-    row('Modo', 'Automático: TV en Fire TV/Silk, o con pantalla ancha si usas las flechas del teclado o el mando.', () => add(modeSeg)),
     row('Tema', 'Alto contraste: negro puro, texto blanco y bordes marcados.', () => add(themeSeg)),
-    row('Tamaño de fuente', '', () => add(fontSeg)),
+    row('Tamaño del texto', '', () => add(fontSeg)),
   );
 
   /* ---- reproducción ---- */
@@ -280,7 +279,7 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
     },
   });
   const timeout = createStepper({
-    label: 'Timeout de carga',
+    label: 'Espera máxima',
     key: 'timeout',
     min: 5,
     max: 30,
@@ -289,7 +288,7 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
     get: () => getSettings().timeoutSec,
     set: (v) => {
       updateSettings({ timeoutSec: v });
-      toast('Timeout de carga: ' + v + ' s', { duration: 1500 });
+      toast('Espera máxima: ' + v + ' s', { duration: 1500 });
     },
   });
   const autoplayRow = row('Al entrar en TV en directo, poner el último canal en la vista previa', 'Solo en modo TV. Al abrir la app siempre se ve el inicio, sin reproducir nada.', (id) => {
@@ -315,13 +314,18 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
       autoVersion.el.setAttribute('aria-labelledby', id);
       return add(autoVersion);
     }),
+    row('Deportes del inicio', 'Qué competiciones aparecen en la pantalla de inicio.', () => h('button', { class: 'btn', text: 'Elegir deportes', attrs: { type: 'button', 'data-focus-key': 'set-sports' }, on: { click: () => app.openPage('sports-pick') } })),
+  );
+
+  const technicalPanel = panel(
+    'Funcionamiento',
+    row('Modo', 'Automático: TV en Fire TV y Silk, o con pantalla ancha si usas las flechas o el mando.', () => add(modeSeg)),
     row('Actualizar las listas solas', 'Una vez al día. Los favoritos y los recientes se conservan.', (id) => {
       autoLists.el.setAttribute('aria-labelledby', id);
       return add(autoLists);
     }),
-    row('Deportes del inicio', 'Qué competiciones aparecen en la pantalla de inicio.', () => h('button', { class: 'btn', text: 'Elegir deportes', attrs: { type: 'button', 'data-focus-key': 'set-sports' }, on: { click: () => app.openPage('sports-pick') } })),
-    row('Reintentos automáticos', 'De 1 a 5. Se aplican en la próxima carga de un canal.', () => add(retries)),
-    row('Timeout de carga', 'De 5 a 30 segundos por intento. Se aplica en la próxima carga.', () => add(timeout)),
+    row('Reintentos automáticos', 'Cuántas veces se vuelve a probar un canal que no carga.', () => add(retries)),
+    row('Espera máxima al cargar un canal', 'De 5 a 30 segundos por intento.', () => add(timeout)),
   );
 
   /* ---- dirección pública ---- */
@@ -407,7 +411,7 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
   }
   const remotePanel = panel(
     'Gestión a distancia',
-    h('p', { class: 'muted set-lead', text: 'Añade, cambia o borra listas de este aparato desde otro sitio, con un enlace o QR dirigido a su identificador, o con un archivo JSON tuyo en la nube. Sin servidor propio.' }),
+    h('p', { class: 'muted set-lead', text: 'Añade, cambia o borra listas de este aparato desde el ordenador o el móvil. Este es su código:' }),
     remoteId,
     remoteInfo,
     hasPage('remote')
@@ -601,7 +605,22 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
   );
 
   /* ---- montaje ---- */
-  host.appendChild(h('div', { class: 'settings-page' }, dbNote, screenPanel, playbackPanel, urlPanel, remotePanel, epgPanel, backupPanel, dangerPanel, aboutPanel));
+  // Lo que casi nunca se toca queda detrás de un botón.
+  const advanced = h('div', { class: 'hidden', attrs: { id: 'set-advanced' } }, technicalPanel, epgPanel, backupPanel, urlPanel, aboutPanel, dangerPanel);
+  const more = h('button', {
+    class: 'btn btn-block set-more',
+    text: 'Mostrar opciones avanzadas',
+    attrs: { type: 'button', 'aria-expanded': 'false', 'aria-controls': 'set-advanced', 'data-focus-key': 'set-more' },
+    on: {
+      click: () => {
+        const open = advanced.classList.contains('hidden');
+        advanced.classList.toggle('hidden', !open);
+        more.setAttribute('aria-expanded', open ? 'true' : 'false');
+        more.textContent = open ? 'Ocultar opciones avanzadas' : 'Mostrar opciones avanzadas';
+      },
+    },
+  });
+  host.appendChild(h('div', { class: 'settings-page' }, dbNote, screenPanel, playbackPanel, remotePanel, more, advanced));
 
   function refreshAll(): void {
     for (let i = 0; i < controls.length; i++) controls[i].refresh();

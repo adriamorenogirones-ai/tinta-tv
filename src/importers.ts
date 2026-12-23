@@ -633,6 +633,11 @@ function xtreamTarget(creds: XtreamCreds): XtreamTarget {
   return { scheme: h.scheme, hostPort: h.hostPort, username: user, password: pass };
 }
 
+/** Servidor y credenciales validados, para el catálogo de películas y series (vod.ts). */
+export function xtreamTargetOf(creds: XtreamCreds): XtreamTarget {
+  return xtreamTarget(creds);
+}
+
 /** URL de get.php (método clásico). http por defecto; https solo si el usuario lo escribe. Salida HLS por defecto. */
 export function buildXtreamUrl(creds: XtreamCreds, output: XtreamExt = 'm3u8'): string {
   return buildGetPhpUrl(xtreamTarget(creds), output);

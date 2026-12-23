@@ -31,7 +31,8 @@ Tinta TV es solo un reproductor. No incluye, vende ni enlaza contenido de pago. 
   3. en el APK, **gestión desde el móvil** en la misma wifi (PIN de 6 dígitos, QR, 10 minutos);
   4. **panel de control** (`https://USUARIO.github.io/tinta-tv/#panel`): edita desde el ordenador, con formularios, el Gist secreto que siguen los aparatos (API de GitHub con tu token clásico `gist`; sin servidor propio). El archivo se guarda **cifrado con una contraseña** (AES-256-GCM + PBKDF2, `src/cryptoBox.ts`); cada aparato la guarda en Gestión a distancia.
 - Copia de seguridad `.json` (con o sin contraseñas) y exportación `.m3u`.
-- Modo TV (mando/D-pad, foco siempre visible): pantalla de inicio con TV en directo, Seguir viendo, Guía, «Deportes para ti» y tus canales, «TV en directo» en tres columnas con vista previa de vídeo (OK reproduce en la vista previa, OK otra vez amplía reutilizando el mismo vídeo) y reproductor con banda ahora/siguiente, panel de canales y teclado numérico; y modo móvil (táctil, safe-areas), tema oscuro «Tinta» y alto contraste.
+- Modo TV (mando/D-pad, foco siempre visible): pantalla de inicio con TV en directo, Películas, Series, Guía, los próximos partidos elegidos y «seguir viendo», «TV en directo» en tres columnas con vista previa de vídeo (OK reproduce en la vista previa, OK otra vez amplía reutilizando el mismo vídeo) y reproductor con banda ahora/siguiente, panel de canales y teclado numérico; y modo móvil (táctil, safe-areas), tema oscuro «Tinta» y alto contraste.
+- Películas y series de listas Xtream (`src/vod.ts`, `src/vodPlay.ts`, `src/ui/vodView.ts`): categorías, buscador, ficha, episodios y «seguir viendo». En el APK las abre un reproductor nativo con Media3/ExoPlayer (`VodActivity.java`, `TintaVodPlugin.java`), porque el WebView de Fire TV no abre MKV ni sonido AC3/E-AC3.
 - PWA instalable con modo sin conexión para la interfaz, y APK de Android/Fire TV (Capacitor).
 
 ## Privacidad

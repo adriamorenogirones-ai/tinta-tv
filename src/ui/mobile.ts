@@ -37,6 +37,7 @@ import {
   subscribeState,
   toggleFavorite,
 } from '../state';
+import { hasVod } from '../vod';
 import { clear, h, icon } from './dom';
 import { brandWordmark } from './brand';
 import type { IconName } from './dom';
@@ -187,6 +188,8 @@ export function createMobileShell(app: AppContext): Shell {
       { class: 'm-links' },
       h('button', { class: 'btn', attrs: { type: 'button', 'data-focus-key': 'm-guide' }, on: { click: () => app.openPage('guide') } }, icon('calendar', { size: 20 }), 'Guía'),
       h('button', { class: 'btn', attrs: { type: 'button', 'data-focus-key': 'm-sports' }, on: { click: () => app.openPage('sports') } }, icon('ball', { size: 20 }), 'Deportes'),
+      hasVod(getActiveList()) ? h('button', { class: 'btn', attrs: { type: 'button', 'data-focus-key': 'm-movies' }, on: { click: () => app.openPage('movies') } }, icon('film', { size: 20 }), 'Películas') : null,
+      hasVod(getActiveList()) ? h('button', { class: 'btn', attrs: { type: 'button', 'data-focus-key': 'm-series' }, on: { click: () => app.openPage('series') } }, icon('series', { size: 20 }), 'Series') : null,
     ),
     h('div', { class: 'm-searchrow' }, h('div', { class: 'searchbar' }, icon('search'), searchInput, clearBtn), recBtn),
   );

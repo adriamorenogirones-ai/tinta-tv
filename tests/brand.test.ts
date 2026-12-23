@@ -31,6 +31,6 @@ describe('nombre de la app: Tinta TV', () => {
     for (const f of ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'icon.svg', 'icon-maskable.svg']) {
       expect(existsSync(resolve(root, 'public/icons', f))).toBe(true);
     }
-    expect(read('public/favicon.svg')).toContain('#C8A15A');
+    expect(read('public/favicon.svg')).toContain('#FFA64D');
   });
 });

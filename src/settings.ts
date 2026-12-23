@@ -71,6 +71,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     remoteUrl: pickString(raw.remoteUrl, MAX_URL, d.remoteUrl),
     remoteIntervalMin: pickNumber(raw.remoteIntervalMin, 15, 360, d.remoteIntervalMin, true),
     remoteConfirm: pickBool(raw.remoteConfirm, d.remoteConfirm),
+    autoGuide: pickBool(raw.autoGuide, d.autoGuide),
   };
 }
 

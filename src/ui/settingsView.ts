@@ -400,14 +400,14 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
   const epgOpen = hasPage('epg')
     ? h('button', {
         class: 'btn',
-        text: 'Abrir la guía EPG',
+        text: 'Abrir la guía',
         attrs: { type: 'button', 'data-focus-key': 'set-epg-open' },
         on: { click: () => app.openPage('epg') },
       })
     : null;
   const epgRemove = h('button', {
     class: 'btn btn-danger',
-    text: 'Borrar EPG',
+    text: 'Borrar guía',
     attrs: { type: 'button', 'data-focus-key': 'set-epg-clear' },
     on: { click: () => removeGuide() },
   });
@@ -415,11 +415,13 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
     const info = getEpgInfo();
     epgIndicator.textContent = getEpgIndicator();
     epgDetail.textContent = info.loaded
-      ? 'Guía importada el ' + formatDate(info.updatedAt) + ' (' + countLabel(info.programmes, 'programa', 'programas') + ').'
-      : 'No hay ninguna guía guardada. Impórtala desde la página de la guía.';
+      ? (info.auto ? 'Guía automática, actualizada el ' : 'Guía importada el ') + formatDate(info.updatedAt) + ' (' + countLabel(info.programmes, 'programa', 'programas') + ').'
+      : getSettings().autoGuide
+        ? 'Se descarga sola en segundo plano.'
+        : 'La guía automática está desactivada. Actívala desde la página de la guía.';
     const hadFocus = document.activeElement === epgRemove;
-    epgRemove.classList.toggle('hidden', !info.loaded);
-    if (hadFocus && !info.loaded) {
+    epgRemove.classList.toggle('hidden', !info.loaded || info.auto);
+    if (hadFocus && (!info.loaded || info.auto)) {
       if (epgOpen) epgOpen.focus();
       else modeFocus();
     }
@@ -434,15 +436,15 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
       return;
     }
     confirmDialog({
-      title: '¿Borrar la guía EPG?',
+      title: '¿Borrar la guía?',
       message: 'Se borrarán todos los programas guardados. Podrás importar otra guía cuando quieras.',
-      confirmLabel: 'Borrar EPG',
+      confirmLabel: 'Borrar guía',
       cancelLabel: 'Cancelar',
       danger: true,
     }).then((ok) => {
       if (!ok) return;
       removeEpg().then(
-        () => toast('Guía EPG borrada', { kind: 'success' }),
+        () => toast('Guía borrada', { kind: 'success' }),
         (e: unknown) => toast('No se pudo borrar la guía: ' + errText(e), { kind: 'error' }),
       );
     });
@@ -450,7 +452,7 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
   const epgActions = h('div', { class: 'import-actions' });
   if (epgOpen) epgActions.appendChild(epgOpen);
   epgActions.appendChild(epgRemove);
-  const epgPanel = panel('Guía EPG', epgIndicator, epgDetail, epgActions);
+  const epgPanel = panel('Guía de programación', epgIndicator, epgDetail, epgActions);
 
   /* ---- copia de seguridad ---- */
   const backupPanel = panel('Copia de seguridad', createBackupRow());
@@ -481,7 +483,7 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
         if (lists.length) parts.push(countLabel(lists.length, 'lista', 'listas'));
         if (channels) parts.push(countLabel(channels, 'canal', 'canales'));
         if (favCount) parts.push(countLabel(favCount, 'favorito', 'favoritos'));
-        parts.push('los recientes', 'la guía EPG', 'los ajustes');
+        parts.push('los recientes', 'la guía', 'los ajustes');
         return confirmDialog({
           title: 'Borrar todos los datos',
           message: 'Se borrarán ' + parts.join(', ') + ' de este dispositivo. Haz antes una copia de seguridad si quieres conservarlos.',

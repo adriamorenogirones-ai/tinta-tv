@@ -5,7 +5,7 @@
  * de salida.
  */
 import { ensureDevice, getDeviceNow, subscribeDevice } from '../device';
-import { getEpgInfo, loadEpg, subscribeEpg } from '../epg';
+import { getAutoGuideState, getEpgInfo, loadEpg, subscribeEpg } from '../epg';
 import { getActiveList, getAllChannels, getFavoriteChannels, getLists, getRecentChannels, subscribeState } from '../state';
 import { formatHomeDate, updatedAgoText } from '../tvLogic';
 import { brandWordmark } from './brand';
@@ -131,7 +131,7 @@ export function createTvHome(app: AppContext, hooks: HomeHooks): HomeView {
     setText(favs.sub, channelsLabel(getFavoriteChannels().length));
     setText(recents.sub, channelsLabel(getRecentChannels().length));
     const info = getEpgInfo();
-    setText(guide.sub, info.loaded ? countLabel(info.matched, 'canal con guía', 'canales con guía') : 'Sin guía: configúrala');
+    setText(guide.sub, info.loaded ? countLabel(info.matched, 'canal con guía', 'canales con guía') : getAutoGuideState().running ? 'Descargando…' : 'Sin guía todavía');
     const ago = active ? updatedAgoText(active.updatedAt, Date.now()) : '';
     setText(lists.sub, ago || countLabel(nLists, 'lista', 'listas'));
     setText(remote.sub, 'Añade listas desde el móvil');

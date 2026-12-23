@@ -145,11 +145,11 @@ export function nowNextText(nn: NowNext): string {
   return parts.join(' · ');
 }
 
-/** `EPG: 1 canal con guía` / `EPG: 12 canales con guía`; sin guía cargada: `EPG: sin guía cargada`. */
+/** `1 canal con guía` / `12 canales con guía`; sin guía cargada: `Sin guía todavía`. */
 export function indicatorText(count: number, loaded: boolean): string {
-  if (!loaded) return 'EPG: sin guía cargada';
+  if (!loaded) return 'Sin guía todavía';
   const n = String(count).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return 'EPG: ' + n + ' ' + (count === 1 ? 'canal' : 'canales') + ' con guía';
+  return n + ' ' + (count === 1 ? 'canal' : 'canales') + ' con guía';
 }
 
 /** Clave de caché por minuto. */

@@ -171,6 +171,8 @@ export interface Settings {
   remoteIntervalMin: number;
   /** U6: true = pedir confirmación antes de aplicar los cambios remotos. */
   remoteConfirm: boolean;
+  /** Descargar y renovar sola la guía de programación. */
+  autoGuide: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -190,6 +192,7 @@ export const DEFAULT_SETTINGS: Settings = {
   remoteUrl: '',
   remoteIntervalMin: 60,
   remoteConfirm: true,
+  autoGuide: true,
 };
 
 /** Copia de seguridad .json (listas + favoritos + recientes + ajustes). */

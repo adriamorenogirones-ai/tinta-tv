@@ -8,22 +8,29 @@
  * canales conocidos nunca se descartan por ese tope (solo por el tope duro KNOWN_BUDGET, que se avisa como "truncada").
  * Del texto de descripción solo se conservan 140 caracteres. El tvg-id se compara sin espacios y en minúsculas.
  *
+ * Guía automática: por defecto se descarga y se renueva sola desde una guía pública, emparejando por nombre de canal (ver
+ * epgAuto.ts). Una guía importada a mano la sustituye hasta que se queda sin programas.
+ *
  * Zona horaria: una fecha XMLTV sin zona se interpreta como UTC (según la especificación).
  * DOMParser es síncrono: analizar el XML entero bloquea el hilo durante el tiempo que tarde el navegador en construir
  * el árbol (decenas de ms por cada MB); lo que viene después (recorrer los programas, filtrar) se hace por lotes cediendo
  * el hilo cada ~20 ms.
  */
 import {
+  appendEpg,
   clearEpg,
   getChannels,
   getEpgForChannel,
   getEpgMeta,
   getPlaylists,
   replaceEpg,
+  setEpgMeta,
 } from './db';
 import type { EpgMeta } from './db';
 import { decodeBytes, fetchText, looksLikeHtml, MAX_IMPORT_BYTES } from './importers';
 import { isNativeApp } from './nativeHttp';
+import { AUTO_GUIDE_URL, AUTO_SOURCE, autoGuideDue, autoGuideId, autoWindow, createGuideScanner } from './epgAuto';
+import { getSettings, subscribe as subscribeSettings } from './settings';
 import { getAllChannels, subscribeState } from './state';
 import { createImportError, isImportError } from './types';
 import type { Channel, EpgProgramme } from './types';
@@ -110,6 +117,8 @@ export interface EpgInfo {
   programmes: number;
   channels: number;
   matched: number;
+  /** La guía guardada es la automática. */
+  auto: boolean;
 }
 
 interface StoredMeta extends EpgMeta {
@@ -117,6 +126,10 @@ interface StoredMeta extends EpgMeta {
   ids: string[];
   /** Inicio de la ventana con la que se guardó (para la limpieza de caducados). */
   windowStart: number;
+  /** Guía automática (emparejada por nombre de canal). */
+  auto?: boolean;
+  /** Solo la automática: canales (autoGuideId) que se buscaron al descargarla. */
+  asked?: string[];
 }
 
 /* ───────────────────────── Utilidades ───────────────────────── */
@@ -368,6 +381,8 @@ async function gunzip(bytes: Uint8Array, signal: AbortSignal | undefined): Promi
 let meta: StoredMeta | null = null;
 let idSet: Set<string> = new Set<string>();
 let busy = false;
+/** Canales de la lista activa con guía (-1 = por calcular). */
+let matchedCache = -1;
 const listeners: Array<() => void> = [];
 const nnCache = new Map<string, { minute: number; value: NowNext }>();
 const nnPending = new Map<string, Promise<NowNext>>();
@@ -375,6 +390,7 @@ const nnPending = new Map<string, Promise<NowNext>>();
 function setMeta(m: StoredMeta | null): void {
   meta = m;
   idSet = new Set<string>(m && m.ids ? m.ids : []);
+  matchedCache = -1;
   nnCache.clear();
   nnPending.clear();
 }
@@ -402,7 +418,8 @@ export function subscribeEpg(fn: () => void): () => void {
 function asStored(m: EpgMeta | null): StoredMeta | null {
   if (!m) return null;
   const x = m as Partial<StoredMeta>;
-  return { updatedAt: m.updatedAt, source: m.source, channels: m.channels, programmes: m.programmes, ids: Array.isArray(x.ids) ? x.ids : [], windowStart: typeof x.windowStart === 'number' ? x.windowStart : 0 };
+  if (x.auto === true && !m.updatedAt) return null; // guardado a medias (ver saveAuto)
+  return { updatedAt: m.updatedAt, source: m.source, channels: m.channels, programmes: m.programmes, ids: Array.isArray(x.ids) ? x.ids : [], windowStart: typeof x.windowStart === 'number' ? x.windowStart : 0, auto: x.auto === true, asked: Array.isArray(x.asked) ? x.asked : [] };
 }
 
 let loadPromise: Promise<void> | null = null;
@@ -429,14 +446,34 @@ export function isEpgBusy(): boolean {
 
 /* ───────────────────────── Consultas ───────────────────────── */
 
+const autoIdCache = new Map<string, string>();
+
+function autoIdOf(name: string): string {
+  let id = autoIdCache.get(name);
+  if (id === undefined) {
+    id = autoGuideId(name);
+    if (autoIdCache.size > 40000) autoIdCache.clear();
+    autoIdCache.set(name, id);
+  }
+  return id;
+}
+
+type GuideChannel = Pick<Channel, 'tvgId' | 'name'>;
+
+/** Clave con la que buscar la guía de un canal: su nombre en la guía automática, su tvg-id en una importada. '' = no tiene. */
+function guideIdOf(ch: GuideChannel): string {
+  if (!meta) return '';
+  const id = meta.auto ? autoIdOf(ch.name) : normalizeTvgId(ch.tvgId);
+  return id && idSet.has(id) ? id : '';
+}
+
 function matchedCount(): number {
   if (!meta) return 0;
+  if (matchedCache >= 0) return matchedCache;
   const chs = getAllChannels();
   let n = 0;
-  for (let i = 0; i < chs.length; i++) {
-    const id = normalizeTvgId(chs[i].tvgId);
-    if (id && idSet.has(id)) n++;
-  }
+  for (let i = 0; i < chs.length; i++) if (guideIdOf(chs[i])) n++;
+  matchedCache = n;
   return n;
 }
 
@@ -448,22 +485,23 @@ export function getEpgInfo(): EpgInfo {
     programmes: meta ? meta.programmes : 0,
     channels: meta ? meta.channels : 0,
     matched: matchedCount(),
+    auto: meta !== null && meta.auto === true,
   };
 }
 
-/** "EPG: X canales con guía": canales de la lista activa cuyo tvg-id tiene guía. */
+/** «X canales con guía»: canales de la lista activa que tienen guía. */
 export function getEpgIndicator(): string {
   return indicatorText(matchedCount(), meta !== null);
 }
 
 /**
- * Ahora / después de un canal. Caché por canal y por minuto; sin tvg-id, sin guía o sin coincidencia devuelve
+ * Ahora / después de un canal. Caché por canal y por minuto; sin guía o sin coincidencia devuelve
  * `{now: null, next: null}` sin consultar la base de datos.
  */
-export function getNowNext(channel: Pick<Channel, 'tvgId'>, at?: number): Promise<NowNext> {
+export function getNowNext(channel: GuideChannel, at?: number): Promise<NowNext> {
   const empty: NowNext = { now: null, next: null };
-  const id = normalizeTvgId(channel.tvgId);
-  if (!id || !meta || !idSet.has(id)) return Promise.resolve(empty);
+  const id = guideIdOf(channel);
+  if (!id) return Promise.resolve(empty);
   const t = typeof at === 'number' ? at : Date.now();
   const minute = minuteOf(t);
   const hit = nnCache.get(id);
@@ -492,9 +530,9 @@ export function getNowNext(channel: Pick<Channel, 'tvgId'>, at?: number): Promis
  * Consulta síncrona de ahora/después: devuelve el resultado si ya se sabe (sin guía para ese canal, o en la caché del
  * minuto actual) y null si hay que preguntar a la base de datos con getNowNext. Pensada para filas de lista.
  */
-export function peekNowNext(channel: Pick<Channel, 'tvgId'>, at?: number): NowNext | null {
-  const id = normalizeTvgId(channel.tvgId);
-  if (!id || !meta || !idSet.has(id)) return { now: null, next: null };
+export function peekNowNext(channel: GuideChannel, at?: number): NowNext | null {
+  const id = guideIdOf(channel);
+  if (!id) return { now: null, next: null };
   const hit = nnCache.get(id);
   if (hit && hit.minute === minuteOf(typeof at === 'number' ? at : Date.now())) return hit.value;
   return null;
@@ -605,9 +643,195 @@ export function importEpgFromUrl(url: string, opts: EpgImportOptions = {}): Prom
   });
 }
 
+/* ───────────────────────── Guía automática ───────────────────────── */
+
+const AUTO_FIRST_DELAY_MS = 8000;
+const AUTO_CHECK_MS = 10 * 60000;
+/** Sin recibir datos durante este tiempo se da la descarga por colgada. */
+const AUTO_STALL_MS = 30000;
+const AUTO_MAX_CHARS = 200 * 1024 * 1024;
+const SAVE_BATCH = 400;
+
+let autoAbort: AbortController | null = null;
+let autoFailAt = 0;
+let autoError = '';
+
+export type AutoGuideState = { running: boolean; error: string };
+
+/** Estado de la descarga automática (para la pantalla de la guía). */
+export function getAutoGuideState(): AutoGuideState {
+  return { running: autoAbort !== null, error: autoError };
+}
+
+/** Nombres (autoGuideId) de los canales de todas las listas. */
+async function wantedNames(): Promise<Set<string>> {
+  const set = new Set<string>();
+  const lists = await getPlaylists();
+  let ref = nowMs();
+  for (let i = 0; i < lists.length; i++) {
+    const chs = await getChannels(lists[i].id);
+    for (let j = 0; j < chs.length; j++) {
+      const id = autoIdOf(chs[j].name);
+      if (id) set.add(id);
+      if ((j & 63) === 0) {
+        const r = maybeYield(ref, undefined);
+        ref = typeof r === 'number' ? r : await r;
+      }
+    }
+  }
+  return set;
+}
+
+/** Descarga la guía pública y la analiza según llega: nunca hay más de un trozo en memoria. */
+async function downloadAuto(wanted: Set<string>, ctrl: AbortController): Promise<EpgProgramme[]> {
+  let timer = 0;
+  let stalled = false;
+  const alive = (): void => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      stalled = true;
+      ctrl.abort();
+    }, AUTO_STALL_MS);
+  };
+  const scan = createGuideScanner(wanted, autoWindow(Date.now()));
+  alive();
+  try {
+    const res = await fetch(AUTO_GUIDE_URL, { signal: ctrl.signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+    if (!res.ok) throw createImportError('http', 'El servicio de la guía no responde ahora mismo.', res.status);
+    if (!res.body || typeof TextDecoder === 'undefined') throw createImportError('limit', 'Este dispositivo no puede leer la guía automática.');
+    const reader = res.body.getReader();
+    const dec = new TextDecoder('utf-8');
+    let chars = 0;
+    let ref = nowMs();
+    for (;;) {
+      const r = await reader.read();
+      if (r.done) break;
+      alive();
+      // Trozos pequeños: un bloque grande de la red no debe parar la pantalla.
+      for (let o = 0; o < r.value.length; o += 65536) {
+        const text = dec.decode(r.value.subarray(o, o + 65536), { stream: true });
+        chars += text.length;
+        if (chars > AUTO_MAX_CHARS) throw createImportError('limit', 'La guía automática es demasiado grande.');
+        scan.push(text);
+        const y = maybeYield(ref, ctrl.signal);
+        ref = typeof y === 'number' ? y : await y;
+      }
+    }
+    if (!scan.isGuide()) throw createImportError('not-m3u', 'El servicio de la guía ha devuelto algo que no es una guía.');
+    if (!scan.isComplete()) throw createImportError('http', 'La guía se ha cortado a medias.');
+    return scan.programmes;
+  } catch (e) {
+    ctrl.abort(); // corta la descarga si el fallo es nuestro
+    if (stalled) throw createImportError('timeout', 'El servicio de la guía tarda demasiado en responder.');
+    if (e instanceof TypeError) throw createImportError('offline', 'No se pudo conectar con el servicio de la guía.');
+    throw e;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+async function saveAuto(programmes: EpgProgramme[], wanted: Set<string>, signal: AbortSignal): Promise<void> {
+  const ids = new Set<string>();
+  for (let i = 0; i < programmes.length; i++) ids.add(programmes[i].channelId);
+  const now = Date.now();
+  const idList: string[] = [];
+  ids.forEach((x) => idList.push(x));
+  const asked: string[] = [];
+  wanted.forEach((x) => asked.push(x));
+  const m: StoredMeta = { updatedAt: now, source: AUTO_SOURCE, channels: idList.length, programmes: programmes.length, ids: idList, windowStart: epgWindow(now).start, auto: true, asked };
+  try {
+    // Por tandas, para no parar la imagen. Hasta el final consta como sin fecha: si se corta, se vuelve a descargar.
+    await replaceEpg(programmes.slice(0, SAVE_BATCH), { ...m, updatedAt: 0 } as StoredMeta);
+    for (let i = SAVE_BATCH; i < programmes.length; i += SAVE_BATCH) {
+      await yieldThread();
+      if (signal.aborted) break;
+      await appendEpg(programmes.slice(i, i + SAVE_BATCH));
+    }
+    if (!signal.aborted) await setEpgMeta(m);
+  } catch (e) {
+    throw mapStoreError(e);
+  }
+  if (signal.aborted) {
+    await clearEpg();
+    setMeta(null);
+    throw abortError();
+  }
+  setMeta(m);
+}
+
+/** Descarga la guía automática ahora. Resuelve con true si se ha guardado; los fallos quedan en getAutoGuideState(). */
+export async function refreshAutoGuide(): Promise<boolean> {
+  if (busy || typeof AbortController === 'undefined') return false;
+  busy = true;
+  const ctrl = new AbortController();
+  autoAbort = ctrl;
+  autoError = '';
+  notify();
+  try {
+    const wanted = await wantedNames();
+    if (wanted.size === 0) return false;
+    const programmes = await downloadAuto(wanted, ctrl);
+    if (!getSettings().autoGuide) return false;
+    await saveAuto(programmes, wanted, ctrl.signal);
+    autoFailAt = 0;
+    return true;
+  } catch (e) {
+    if (e && (e as { name?: unknown }).name === 'AbortError') return false;
+    autoFailAt = Date.now();
+    autoError = e instanceof Error || isImportError(e) ? (e as Error).message : 'No se pudo descargar la guía.';
+    return false;
+  } finally {
+    busy = false;
+    autoAbort = null;
+    notify();
+  }
+}
+
+/** Para la descarga en curso, si la hay. */
+export function cancelAutoGuide(): void {
+  if (autoAbort) autoAbort.abort();
+}
+
+function isWatching(): boolean {
+  const vs = document.getElementsByTagName('video');
+  for (let i = 0; i < vs.length; i++) if (!vs[i].paused && !vs[i].ended && vs[i].readyState > 2) return true;
+  return false;
+}
+
+/** Listas cambiadas desde la última comprobación: hay que mirar si traen canales nuevos. */
+let listsChanged = true;
+let checking = false;
+
+/** Comprueba si toca renovar la guía automática y, si toca, la descarga en segundo plano. */
+async function checkAutoGuide(): Promise<void> {
+  if (busy || checking || !getSettings().autoGuide || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+  checking = true;
+  try {
+    let hasChannels = true;
+    let newChannels = false;
+    if (listsChanged || !meta) {
+      const wanted = await wantedNames();
+      hasChannels = wanted.size > 0;
+      const asked = new Set<string>(meta && meta.asked ? meta.asked : []);
+      wanted.forEach((x) => {
+        if (!asked.has(x)) newChannels = true;
+      });
+      listsChanged = false;
+    }
+    if (autoGuideDue({ enabled: getSettings().autoGuide, hasChannels, meta: meta ? { auto: meta.auto === true, updatedAt: meta.updatedAt } : null, newChannels, lastFailAt: autoFailAt, playing: isWatching(), now: Date.now() })) {
+      if (!(await refreshAutoGuide())) listsChanged = true;
+    } else if (newChannels && meta && meta.auto) listsChanged = true; // pendiente: se mira otra vez en la próxima
+  } catch (_e) {
+    /* se reintenta en la siguiente comprobación */
+  } finally {
+    checking = false;
+  }
+}
+
 /* ───────────────────────── Borrado y limpieza ───────────────────────── */
 
 export function removeEpg(): Promise<void> {
+  cancelAutoGuide();
   return clearEpg().then(() => {
     setMeta(null);
     notify();
@@ -644,7 +868,7 @@ export async function purgeExpired(now?: number): Promise<number> {
       await clearEpg();
       setMeta(null);
     } else {
-      const m: StoredMeta = { updatedAt: (meta as StoredMeta).updatedAt, source: (meta as StoredMeta).source, channels: keptIds.length, programmes: kept.length, ids: keptIds, windowStart: win.start };
+      const m: StoredMeta = { ...(meta as StoredMeta), channels: keptIds.length, programmes: kept.length, ids: keptIds, windowStart: win.start };
       await replaceEpg(kept, m);
       setMeta(m);
     }
@@ -737,13 +961,47 @@ registerPlayerExtension((api) => {
 
 /* ───────────────────────── Arranque ───────────────────────── */
 
+let autoTimer = 0;
+
+/** Programa una comprobación (varias seguidas cuentan como una). */
+function scheduleAuto(delay: number): void {
+  window.clearTimeout(autoTimer);
+  autoTimer = window.setTimeout(() => {
+    void checkAutoGuide().then(() => scheduleAuto(AUTO_CHECK_MS));
+  }, delay);
+}
+
 subscribeState((ev) => {
-  if (ev === 'active' || ev === 'lists') notify();
+  if (ev === 'active' || ev === 'lists') {
+    matchedCache = -1;
+    listsChanged = true;
+    notify();
+    scheduleAuto(AUTO_FIRST_DELAY_MS);
+  }
 });
+
+subscribeSettings((s, prev) => {
+  if (s.autoGuide === prev.autoGuide) return;
+  if (s.autoGuide) {
+    autoFailAt = 0;
+    listsChanged = true;
+    scheduleAuto(0);
+  } else {
+    cancelAutoGuide();
+    autoError = '';
+    if (meta && meta.auto) void removeEpg();
+  }
+});
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) scheduleAuto(AUTO_FIRST_DELAY_MS);
+  });
+}
 
 void loadEpg().then(() => {
   // Limpieza de programas caducados al arrancar, sin competir con el primer pintado.
   setTimeout(() => {
-    void purgeExpired();
+    void purgeExpired().then(() => scheduleAuto(AUTO_FIRST_DELAY_MS - 3000));
   }, 3000);
 });

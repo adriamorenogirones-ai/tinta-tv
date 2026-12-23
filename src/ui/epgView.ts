@@ -1,10 +1,12 @@
 /**
- * Página "Guía EPG": estado de la guía, importar por URL / archivo / texto, borrar con confirmación, progreso
+ * Página "Guía": interruptor de la guía automática, estado, importar otra por URL / archivo / texto, borrar con confirmación, progreso
  * con cancelación y errores con las alternativas visibles (Importar archivo / Pegar texto / Reintentar).
  */
 import { alternativesFor, errorHint } from '../importers';
 import type { Alternative } from '../importers';
 import {
+  cancelAutoGuide,
+  getAutoGuideState,
   getEpgIndicator,
   getEpgInfo,
   importEpgFromFile,
@@ -12,10 +14,12 @@ import {
   importEpgFromUrl,
   isEpgBusy,
   loadEpg,
+  refreshAutoGuide,
   removeEpg,
   subscribeEpg,
 } from '../epg';
 import type { EpgImportResult, EpgProgress } from '../epg';
+import { getSettings, subscribe as subscribeSettings, updateSettings } from '../settings';
 import { isImportError } from '../types';
 import { clear, h, icon } from './dom';
 import { confirmDialog, openDialog } from './dialog';
@@ -74,12 +78,21 @@ export function mountEpgPage(host: HTMLElement, _app: AppContext): () => void {
   /* --- estado --- */
   const indicator = h('h2', { class: 'panel-title', attrs: { 'data-autofocus': '', tabindex: 0 } });
   const detail = h('p', { class: 'muted' });
+  const autoLabel = h('span', { class: 'label', text: 'Guía automática', attrs: { id: 'epg-auto-label' } });
+  const autoState = h('span', { class: 'switch-state' });
+  const autoSwitch = h(
+    'button',
+    { class: 'switch', attrs: { type: 'button', role: 'switch', 'aria-checked': 'true', 'aria-labelledby': 'epg-auto-label' }, on: { click: () => updateSettings({ autoGuide: !getSettings().autoGuide }) } },
+    h('span', { class: 'switch-track', attrs: { 'aria-hidden': 'true' } }, h('span', { class: 'switch-knob' })),
+    autoState,
+  );
   const help = h('p', {
     class: 'hint',
-    text: 'La guía se asocia a los canales por su tvg-id. Solo se guardan los programas de ayer, hoy y mañana; los canales sin coincidencia no muestran nada. Vale un XMLTV (.xml) o comprimido (.xml.gz, en los navegadores que lo permiten).',
+    text: 'Se descarga y se renueva sola desde una guía pública de televisión española (dobleM, en GitHub), buscando tus canales por su nombre. No se envía ningún dato de tus listas. Los canales que no estén en esa guía salen como «Sin guía».',
   });
+  const updateBtn = h('button', { class: 'btn', text: 'Actualizar ahora', attrs: { type: 'button' }, on: { click: () => updateNow() } });
   const removeBtn = h('button', { class: 'btn btn-danger', text: 'Borrar guía', attrs: { type: 'button' }, on: { click: () => doRemove() } });
-  const status = h('section', { class: 'panel', attrs: { 'aria-label': 'Estado de la guía' } }, indicator, detail, help, h('div', { class: 'import-actions' }, removeBtn));
+  const status = h('section', { class: 'panel', attrs: { 'aria-label': 'Estado de la guía' } }, indicator, detail, h('div', { class: 'field' }, autoLabel, autoSwitch), help, h('div', { class: 'import-actions' }, updateBtn, removeBtn));
 
   /* --- progreso --- */
   const progressText = h('div', { class: 'import-progress-text' });
@@ -117,7 +130,8 @@ export function mountEpgPage(host: HTMLElement, _app: AppContext): () => void {
   const form = h(
     'section',
     { class: 'panel', attrs: { 'aria-label': 'Importar guía' } },
-    h('h2', { class: 'panel-title', text: 'Importar guía' }),
+    h('h2', { class: 'panel-title', text: 'Usar otra guía' }),
+    h('p', { class: 'hint', text: 'Solo si tienes una propia (archivo XMLTV). Se empareja por el identificador de cada canal (tvg-id) y sustituye a la automática hasta que se quede sin programas, en unos dos días.' }),
     h('label', { class: 'field' }, h('span', { class: 'label', text: 'Dirección de la guía (URL)' }), urlInput, h('span', { class: 'hint', text: 'Si tu proveedor bloquea la descarga desde el navegador, importa el archivo o pega el texto.' })),
     urlMsg,
     h('div', { class: 'import-actions' }, urlBtn, fileBtn, fileInput),
@@ -135,14 +149,41 @@ export function mountEpgPage(host: HTMLElement, _app: AppContext): () => void {
     if (destroyed) return;
     const info = getEpgInfo();
     indicator.textContent = getEpgIndicator();
-    if (info.loaded) {
+    const auto = getAutoGuideState();
+    const on = getSettings().autoGuide;
+    autoSwitch.setAttribute('aria-checked', on ? 'true' : 'false');
+    autoSwitch.classList.toggle('is-on', on);
+    autoState.textContent = on ? 'Activada' : 'Desactivada';
+    updateBtn.textContent = auto.running ? 'Cancelar' : 'Actualizar ahora';
+    updateBtn.classList.toggle('hidden', !on || busy);
+    if (auto.running) {
+      detail.textContent = 'Actualizando la guía… Puedes seguir usando la app mientras tanto.';
+    } else if (auto.error && on) {
+      detail.textContent = 'No se ha podido actualizar: ' + auto.error + ' Se volverá a intentar solo.';
+    } else if (info.auto) {
+      detail.textContent = 'Última actualización: ' + formatDate(info.updatedAt) + '.';
+    } else if (info.loaded) {
       detail.textContent =
         'Última actualización: ' + formatDate(info.updatedAt) + (info.source ? ' · origen: ' + info.source : '') + ' · ' + formatInt(info.programmes) + ' programas de ' + formatInt(info.channels) + ' ' + (info.channels === 1 ? 'canal' : 'canales') + ' en total.';
     } else {
-      detail.textContent = 'Todavía no has importado ninguna guía.';
+      detail.textContent = on ? 'Se descargará sola en unos segundos, en cuanto haya una lista de canales.' : 'La guía automática está desactivada.';
     }
-    removeBtn.classList.toggle('hidden', !info.loaded);
+    // La automática se quita con su interruptor (si no, volvería a descargarse).
+    removeBtn.classList.toggle('hidden', !info.loaded || info.auto);
     removeBtn.disabled = busy;
+  }
+
+  function updateNow(): void {
+    if (getAutoGuideState().running) {
+      cancelAutoGuide();
+      return;
+    }
+    refreshAutoGuide().then(
+      (ok) => {
+        if (ok && !destroyed) toast('Guía actualizada', { kind: 'success' });
+      },
+      () => undefined,
+    );
   }
 
   function setBusy(b: boolean, label?: string): void {
@@ -157,7 +198,7 @@ export function mountEpgPage(host: HTMLElement, _app: AppContext): () => void {
   function start(job: (signal: AbortSignal | undefined, onProgress: (p: EpgProgress) => void) => Promise<EpgImportResult>): void {
     if (busy || destroyed) return;
     if (isEpgBusy()) {
-      toast('Ya hay una importación de guía en curso.', { kind: 'info' });
+      toast('La guía se está actualizando. Espera a que termine o cancélala.', { kind: 'info' });
       return;
     }
     lastJob = job;
@@ -292,14 +333,16 @@ export function mountEpgPage(host: HTMLElement, _app: AppContext): () => void {
   }
 
   const off = subscribeEpg(render);
+  const offSettings = subscribeSettings(render);
   loadEpg().then(render);
   render();
 
   return () => {
     destroyed = true;
     off();
+    offSettings();
     if (abort) abort.abort();
   };
 }
 
-registerPage({ id: 'epg', title: 'Guía EPG', icon: 'list', mount: mountEpgPage });
+registerPage({ id: 'epg', title: 'Guía', icon: 'calendar', mount: mountEpgPage });

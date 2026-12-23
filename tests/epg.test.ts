@@ -174,11 +174,11 @@ describe('formatos y textos', () => {
     expect(progressFraction(p, 9000)).toBe(1);
   });
   it('indicador con singular correcto', () => {
-    expect(indicatorText(0, false)).toBe('EPG: sin guía cargada');
-    expect(indicatorText(0, true)).toBe('EPG: 0 canales con guía');
-    expect(indicatorText(1, true)).toBe('EPG: 1 canal con guía');
-    expect(indicatorText(2, true)).toBe('EPG: 2 canales con guía');
-    expect(indicatorText(1234, true)).toBe('EPG: 1.234 canales con guía');
+    expect(indicatorText(0, false)).toBe('Sin guía todavía');
+    expect(indicatorText(0, true)).toBe('0 canales con guía');
+    expect(indicatorText(1, true)).toBe('1 canal con guía');
+    expect(indicatorText(2, true)).toBe('2 canales con guía');
+    expect(indicatorText(1234, true)).toBe('1.234 canales con guía');
   });
   it('minuteOf', () => {
     expect(minuteOf(59999)).toBe(0);

@@ -71,7 +71,7 @@ export function mountListsPage(host: HTMLElement, app: AppContext): () => void {
   const actionsRow = h('div', { class: 'import-actions' }, addBtn);
   // T12: acceso a la guía EPG (solo si la página está registrada).
   if (hasPage('epg')) {
-    actionsRow.appendChild(h('button', { class: 'btn', text: 'Guía EPG', attrs: { type: 'button', 'data-focus-key': 'lists-epg' }, on: { click: () => app.openPage('epg') } }));
+    actionsRow.appendChild(h('button', { class: 'btn', text: 'Guía', attrs: { type: 'button', 'data-focus-key': 'lists-epg' }, on: { click: () => app.openPage('epg') } }));
   }
   // U6: gestión a distancia (enlaces dirigidos y configuración remota).
   if (hasPage('remote')) {

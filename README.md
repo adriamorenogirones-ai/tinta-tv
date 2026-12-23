@@ -18,7 +18,7 @@ Tinta TV es solo un reproductor. No incluye, vende ni enlaza contenido de pago. 
 - Importar listas por **archivo** (.m3u/.m3u8/.txt), **URL**, **texto pegado** o **Xtream Codes**, más una **demo** pública de iptv-org (con copia embebida sin red).
 - **Hasta 10 listas** por aparato: lista activa, renombrar, actualizar, borrar con **Deshacer** (6 s).
 - **Grupos**: ocultar (reversible, en «Grupos ocultos») o borrar de verdad, y ambas cosas aligeran memoria y renders.
-- Favoritos, recientes, búsqueda sin acentos, ordenación, "Continuar viendo", EPG XMLTV.
+- Favoritos, recientes, búsqueda sin acentos, ordenación, "Continuar viendo", guía automática (emparejada por nombre de canal, `src/epgAuto.ts`) o XMLTV propia.
 - Reproductor con HLS nativo primero y hls.js de reserva, reintentos con presupuesto de 14 s y error claro con «Reintentar» y «Siguiente canal».
 - **AirPlay** desde Safari (solo con HLS nativo).
 - **Identificador de aparato** (por ejemplo `K7QD-M2XP`) y **gestión a distancia sin servidor propio**:
@@ -36,7 +36,7 @@ Tinta TV es solo un reproductor. No incluye, vende ni enlaza contenido de pago. 
 - Listas, canales, favoritos y guía (EPG) se guardan en IndexedDB del dispositivo; los ajustes ligeros, en localStorage.
 - Las credenciales Xtream que introduces quedan guardadas en el propio dispositivo (la app lo avisa al añadirlas).
 - El QR de traspaso contiene la URL de la lista o las credenciales en claro. Solo se muestra al pulsar "Mostrar QR", con aviso.
-- Lo único que sale del dispositivo son las peticiones que tú pides: descargar tu lista/guía, reproducir los streams (directamente a tu proveedor) y, si activas la configuración remota, descargar el archivo JSON que tú indiques.
+- Lo único que sale del dispositivo son las peticiones que tú pides: descargar tu lista/guía, reproducir los streams (directamente a tu proveedor), la guía automática (se puede apagar: XMLTV público de [dobleM](https://github.com/davidmuma/EPG_dobleM) en GitHub, sin enviar datos de las listas) y, si activas la configuración remota, descargar el archivo JSON que tú indiques.
 - Los enlaces/QR dirigidos y el archivo de configuración remota pueden llevar contraseñas Xtream legibles: quien tenga el enlace o la dirección del archivo las ve (un Gist "secreto" no es privado). Detalle en `GUIA.md` (sección 8) y `SECURITY.md`.
 - La gestión desde el móvil (solo APK) usa `http` sin cifrar en la red local: úsala solo en una wifi de confianza.
 
@@ -244,7 +244,7 @@ src/
   settings.ts, settingsLogic.ts, types.ts, security.ts
   groups.ts                Ocultar/borrar grupos (lógica pura)
   player.ts, playerLogic.ts, airplay.ts   Motor de reproducción (HLS nativo, hls.js) y AirPlay
-  epg.ts, epgLogic.ts      Guía XMLTV
+  epg.ts, epgLogic.ts, epgAuto.ts   Guía XMLTV y guía automática
   qr.ts, qrPayload.ts      QR y enlaces de traspaso (v1) y dirigidos (v2)
   device.ts                Identificador de aparato
   shell.ts                 APK con web publicada: modo de arranque, aviso de respaldo y almacén nativo del identificador

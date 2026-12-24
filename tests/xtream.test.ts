@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildApiUrl, buildGetPhpUrl, buildLiveUrl, buildXmltvUrl, chooseExt, convertLiveStreams, isNotApiError, parseAccountInfo, parseCategories } from '../src/xtream';
+import { buildApiUrl, buildGetPhpUrl, buildLiveUrl, buildXmltvUrl, categoryOrder, chooseExt, convertLiveStreams, isNotApiError, parseAccountInfo, parseCategories } from '../src/xtream';
 import type { XtreamTarget } from '../src/xtream';
 import { importFromXtream, refreshList } from '../src/importers';
 import { clearAll, getChannels, getPlaylists } from '../src/db';
@@ -306,5 +306,22 @@ describe('importación Xtream (flujo)', () => {
     const p = importFromXtream(creds, undefined, { signal: ctrl.signal });
     setTimeout(() => ctrl.abort(), 10);
     await expect(p).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('orden del proveedor', () => {
+  it('los canales van por categoría, en el orden en que el servidor las manda, y dentro por num', () => {
+    const json = [{ category_id: '30', category_name: 'TIVIFY' }, { category_id: '2', category_name: 'DEPORTES' }, { category_id: '11', category_name: 'CINE' }];
+    const order = categoryOrder(json);
+    expect(order).toEqual(['TIVIFY', 'DEPORTES', 'CINE']);
+    const streams = [
+      { name: 'c', stream_id: 1, num: 1, category_id: '11' },
+      { name: 'suelto', stream_id: 5, num: 0, category_id: '99' },
+      { name: 'd2', stream_id: 2, num: 9, category_id: '2' },
+      { name: 'd1', stream_id: 3, num: 2, category_id: '2' },
+      { name: 't', stream_id: 4, num: 7, category_id: '30' },
+    ];
+    expect(convertLiveStreams(streams, parseCategories(json), T, 'm3u8', order).channels.map((c) => c.name)).toEqual(['t', 'd1', 'd2', 'c', 'suelto']);
+    expect(categoryOrder(null)).toEqual([]);
   });
 });

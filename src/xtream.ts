@@ -139,6 +139,13 @@ export function parseCategories(json: unknown): { [id: string]: string } {
   return map;
 }
 
+/** Nombres de las categorías en el orden en que las manda el proveedor. */
+export function categoryOrder(json: unknown): string[] {
+  const names = parseCategories(json);
+  if (!Array.isArray(json)) return [];
+  return json.map((c) => (isObject(c) ? names[idString(c.category_id)] || '' : '')).filter((n) => n !== '');
+}
+
 function idString(v: unknown): string {
   if (typeof v === 'number' && isFinite(v)) return String(Math.floor(v));
   if (typeof v === 'string') return v.trim();
@@ -152,10 +159,10 @@ interface Row {
 }
 
 /**
- * get_live_streams → canales. Orden por `num` si el servidor lo informa (estable), si no el original.
+ * get_live_streams → canales. Primero por categoría, si se da su orden (`order`); dentro, por `num` si el servidor lo informa (estable), si no el original.
  * Se ignoran entradas sin stream_id válido y los id repetidos. Grupo vacío si la categoría no se conoce.
  */
-export function convertLiveStreams(json: unknown, categories: { [id: string]: string }, t: XtreamTarget, ext: XtreamExt): XtreamConversion {
+export function convertLiveStreams(json: unknown, categories: { [id: string]: string }, t: XtreamTarget, ext: XtreamExt, order: string[] = []): XtreamConversion {
   if (!Array.isArray(json)) throw notApi();
   const rows: Row[] = [];
   const seen = new Set<string>();
@@ -196,7 +203,10 @@ export function convertLiveStreams(json: unknown, categories: { [id: string]: st
     if (isFinite(num)) anyNum = true;
     rows.push({ num: isFinite(num) ? num : Number.MAX_SAFE_INTEGER, idx: i, ch: { name, url: buildLiveUrl(t, sid, ext), tvgId, logo, group } });
   }
-  if (anyNum) rows.sort((a, b) => (a.num !== b.num ? (a.num < b.num ? -1 : 1) : a.idx - b.idx));
+  const pos: { [name: string]: number } = Object.create(null);
+  for (let i = 0; i < order.length; i++) if (pos[order[i]] === undefined) pos[order[i]] = i;
+  const at = (r: Row): number => (pos[r.ch.group] === undefined ? order.length : pos[r.ch.group]);
+  if (anyNum || order.length > 0) rows.sort((a, b) => at(a) - at(b) || (a.num !== b.num ? (a.num < b.num ? -1 : 1) : a.idx - b.idx));
   const channels: ParsedChannel[] = new Array(rows.length);
   for (let i = 0; i < rows.length; i++) channels[i] = rows[i].ch;
   return { channels, report: { imported: channels.length, ignored, duplicates, issues: [] } };

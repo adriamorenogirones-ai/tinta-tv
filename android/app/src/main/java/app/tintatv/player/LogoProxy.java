@@ -43,7 +43,7 @@ final class LogoProxy {
             if (f.isFile() && System.currentTimeMillis() - f.lastModified() < MAX_AGE_MS) return image(new FileInputStream(f));
             byte[] data = download(url);
             if (data == null) return f.isFile() ? image(new FileInputStream(f)) : missing();
-            File tmp = File.createTempFile("l", ".tmp", dir);
+            File tmp = File.createTempFile("logo", ".tmp", dir);
             try (FileOutputStream out = new FileOutputStream(tmp)) {
                 out.write(data);
             }

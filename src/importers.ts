@@ -12,7 +12,7 @@ import { parseM3U, toChannels } from './parser';
 import { addPlaylistWithChannels, getPlaylists, replaceChannels } from './db';
 import { DEMO_M3U, DEMO_NAME, DEMO_URL, ensureDemoFallback, newListId, saveDemoFromText } from './demo';
 import { isNativeApp, nativeGetText } from './nativeHttp';
-import { buildApiUrl, buildGetPhpUrl, chooseExt, convertLiveStreams, isNotApiError, parseAccountInfo, parseCategories } from './xtream';
+import { buildApiUrl, buildGetPhpUrl, categoryOrder, chooseExt, convertLiveStreams, isNotApiError, parseAccountInfo, parseCategories } from './xtream';
 import type { XtreamAccount, XtreamExt, XtreamTarget } from './xtream';
 import { suspiciousShrink } from './relink';
 
@@ -894,12 +894,12 @@ function loadXtream(creds: XtreamCreds, opts: ImportOptions): Promise<XtreamLoad
           maxBytes: XTREAM_CATEGORIES_MAX_BYTES,
           signal: opts.signal,
         }).then(
-          (c) => parseCategories(c),
+          (c) => ({ cats: parseCategories(c), order: categoryOrder(c) }),
           (e: unknown) => {
             if (isAbortErr(e)) throw e;
-            return parseCategories(null); // sin categorías los canales quedan sin grupo, pero se importan
+            return { cats: parseCategories(null), order: [] }; // sin categorías los canales quedan sin grupo, pero se importan
           },
-        ).then((cats) => {
+        ).then(({ cats, order }) => {
           say('Descargando canales…');
           return fetchJson(buildApiUrl(t, 'get_live_streams'), {
             timeoutMs: total,
@@ -914,7 +914,7 @@ function loadXtream(creds: XtreamCreds, opts: ImportOptions): Promise<XtreamLoad
               say('Procesando ' + n + (n === 1 ? ' canal…' : ' canales…'));
               let conv: ReturnType<typeof convertLiveStreams>;
               try {
-                conv = convertLiveStreams(streams, cats, t, ext);
+                conv = convertLiveStreams(streams, cats, t, ext, order);
               } catch (e) {
                 return fallback(e);
               }

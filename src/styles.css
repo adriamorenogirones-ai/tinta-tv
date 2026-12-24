@@ -5018,8 +5018,10 @@ input[type='checkbox'] {
 /* ============================ U20. TINTA Y PAPEL ============================ */
 /* Encima del vídeo, en la tele, las barras son tarjetas claras: aquí vuelven los colores del papel. */
 html.mode-tv:not(.theme-contrast) .player-bottom,
+html.mode-tv:not(.theme-contrast) .player-panel,
 html.mode-tv:not(.theme-contrast) .player-zap,
 html.mode-tv:not(.theme-contrast) .player-digits {
+  --bg: #ECEAE5;
   --surface: #FCFBF8;
   --surface-2: #E1DDD4;
   --surface-3: #D5D0C5;
@@ -6023,4 +6025,21 @@ html.mode-tv:not(.theme-contrast) .player-digits {
 }
 .mode-tv .player-status {
   top: 36%;
+}
+/* Con Versiones, Audio y Subtítulos a la vez, los botones siguen cabiendo en una fila. */
+.mode-tv .player-act {
+  min-width: 0;
+  margin: 0.2rem 0.1rem;
+  padding: 0 0.75rem;
+}
+.tv-key {
+  margin-right: 0.7rem;
+  font-size: 0.8rem;
+}
+.tv-key b {
+  margin-right: 0.35rem;
+  font-size: 0.76rem;
+}
+.mode-tv .player-panel .row.is-active:not(:focus) {
+  background: var(--surface);
 }

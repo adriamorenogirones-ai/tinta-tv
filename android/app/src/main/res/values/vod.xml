@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- «Tinta y papel»: los mismos colores que src/styles.css -->
     <color name="vod_accent">#FFA64D</color>
+    <color name="vod_card">#FCFBF8</color>
+    <color name="vod_ink">#1B2A36</color>
+    <color name="vod_ink_2">#55606A</color>
+    <color name="vod_line">#DCD8CF</color>
+    <color name="vod_buffered">#BDB8AC</color>
+    <color name="vod_tip">#17344B</color>
+
+    <!-- Sustituyen a los de la biblioteca del reproductor (media3-ui). -->
+    <dimen name="exo_styled_progress_margin_bottom">0dp</dimen>
+    <!-- El menú de audio sale por encima de la barra. -->
+    <dimen name="exo_settings_offset">88dp</dimen>
+    <drawable name="exo_styled_controls_play">@drawable/vod_ic_play</drawable>
+    <drawable name="exo_styled_controls_pause">@drawable/vod_ic_pause</drawable>
 </resources>

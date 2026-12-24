@@ -150,7 +150,7 @@ Si tu lista es de tipo **Xtream** y tu proveedor las incluye, en el inicio apare
 
 - A la izquierda están las categorías; a la derecha, los carteles. Arriba puedes buscar por título. La categoría de adultos sale la última y no aparece en las búsquedas.
 - En la ficha pulsa **Ver**. En las series, al acabar un episodio empieza el siguiente.
-- Mientras la ves: **izquierda** retrocede 10 segundos, **derecha** avanza 30, y **OK** muestra los controles (audio, subtítulos y la barra).
+- Mientras la ves: **izquierda** retrocede 10 segundos, **derecha** avanza 30, y **OK** muestra los controles (pausa, saltos, subtítulos y audio). Con los controles a la vista, **arriba** entra en la barra de avance para moverte más deprisa y **abajo** vuelve a los botones.
 - Si la dejas a medias, la encuentras abajo en el inicio y en **Seguir viendo**, y sigue donde estaba.
 - En la tele hace falta la versión **1.1.0** o posterior de la app (APK). En un navegador solo se ven los títulos cuyo formato admita ese navegador.
 

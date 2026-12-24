@@ -2,8 +2,7 @@ package app.tintatv.player;
 
 import android.app.Activity;
 import android.content.Context;
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -11,12 +10,13 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.OptIn;
+import androidx.core.content.res.ResourcesCompat;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
@@ -29,7 +29,6 @@ import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
-import androidx.media3.ui.DefaultTimeBar;
 import androidx.media3.ui.PlayerView;
 
 import org.json.JSONArray;
@@ -112,33 +111,49 @@ public class VodActivity extends Activity {
     }
 
     private void buildView() {
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.BLACK);
-        view = new PlayerView(this);
+        setContentView(R.layout.vod_player);
+        view = findViewById(R.id.vod_view);
         view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
         view.setShowSubtitleButton(true);
         view.setShowPreviousButton(items.size() > 1);
         view.setShowNextButton(items.size() > 1);
-        view.setControllerShowTimeoutMs(3000);
+        view.setControllerAnimationEnabled(false);
+        view.setControllerShowTimeoutMs(4000);
         view.setControllerAutoShow(true);
-        int accent = getResources().getColor(R.color.vod_accent);
-        DefaultTimeBar bar = view.findViewById(androidx.media3.ui.R.id.exo_progress);
-        if (bar != null) {
-            bar.setPlayedColor(accent);
-            bar.setScrubberColor(accent);
+        title = view.findViewById(R.id.vod_title);
+        view.findViewById(R.id.vod_back).setOnClickListener(v -> player.seekBack());
+        view.findViewById(R.id.vod_fwd).setOnClickListener(v -> player.seekForward());
+        setFont(view, ResourcesCompat.getFont(this, R.font.figtree_medium));
+        Typeface bold = ResourcesCompat.getFont(this, R.font.figtree_semibold);
+        TextView tip = view.findViewById(R.id.vod_tip);
+        for (TextView t : new TextView[] {title, tip, view.findViewById(R.id.vod_clock)}) {
+            t.setTypeface(bold);
         }
-        root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        view.getViewTreeObserver().addOnGlobalFocusChangeListener((old, now) -> paintTip(tip, now));
+    }
 
-        float dp = getResources().getDisplayMetrics().density;
-        title = new TextView(this);
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(20);
-        title.setMaxLines(1);
-        title.setPadding((int) (28 * dp), (int) (20 * dp), (int) (28 * dp), (int) (36 * dp));
-        title.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0xCC000000, 0x00000000}));
-        root.addView(title, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) v -> title.setVisibility(v));
-        setContentView(root);
+    /** Nombre del botón enfocado, centrado encima de él. Pausa no lo necesita. */
+    private void paintTip(TextView tip, View on) {
+        boolean show = on instanceof ImageButton && on.getId() != androidx.media3.ui.R.id.exo_play_pause && on.getContentDescription() != null;
+        tip.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
+        if (show) {
+            tip.setText(on.getContentDescription());
+            tip.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+            int[] at = new int[2];
+            on.getLocationInWindow(at);
+            tip.setTranslationX(at[0] + (on.getWidth() - tip.getMeasuredWidth()) / 2f);
+        }
+    }
+
+    private static void setFont(View v, Typeface font) {
+        if (v instanceof TextView) {
+            ((TextView) v).setTypeface(font);
+        } else if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                setFont(g.getChildAt(i), font);
+            }
+        }
     }
 
     private void buildPlayer() {

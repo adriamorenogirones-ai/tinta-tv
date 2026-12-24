@@ -228,7 +228,7 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   const sleepBtn = h('button', { class: 'btn', attrs: { type: 'button' }, on: { click: () => openSleepMenu(programmeEnd) } }, icon('moon', { size: 24 }), sleepText);
   const controls = h('div', { class: 'player-controls' }, prevBtn, playBtn, nextBtn, muteBtn, volume, aspectBtn, audioBtn, subsBtn, verBtn, sleepBtn, airplayBtn);
 
-  /* TV: banda informativa (reproducir/pausa, logo, Ahora con progreso, Siguiente) y fila de acciones con icono + texto. */
+  /* TV: una sola fila (pausa, logo, programa con su avance, acciones y hora). El nombre de cada acción sale encima al enfocarla. */
   const tvPlayIcon = icon('play', { size: 32 });
   const tvPauseIcon = icon('pause', { size: 32, class: 'hidden' });
   const tvPlayBtn = h(
@@ -238,26 +238,19 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     tvPauseIcon,
   );
   const bandLogo = createLogo('player-band-logo');
-  const bandK1 = h('span', { class: 'band-k' });
   const bandT1 = h('span', { class: 'band-t' });
   const bandR1 = h('span', { class: 'band-r' });
   const bandFill = h('div', { class: 'band-fill' });
   const bandBar = h('div', { class: 'band-bar hidden', attrs: { role: 'progressbar', 'aria-label': 'Progreso del programa actual', 'aria-valuemin': 0, 'aria-valuemax': 100 } }, bandFill);
-  const bandK2 = h('span', { class: 'band-k' });
-  const bandT2 = h('span', { class: 'band-t' });
-  const bandR2 = h('span', { class: 'band-r' });
-  const bandCh = h('div', { class: 'band-ch' });
   const bandState = h('span', { class: 'badge band-state hidden' });
   const bandClock = h('div', { class: 'band-clock' });
   const bandInfo = h(
     'div',
     { class: 'band-info' },
-    h('div', { class: 'band-top' }, bandCh, bandState),
-    h('div', { class: 'band-line' }, bandK1, bandT1, bandR1),
+    h('div', { class: 'band-line' }, bandT1, bandState, bandR1),
     bandBar,
-    h('div', { class: 'band-line band-line-2' }, bandK2, bandT2, bandR2),
   );
-  const tvBand = h('div', { class: 'player-tvband' }, tvPlayBtn, bandLogo, bandInfo, bandClock);
+  const tvBand = h('div', { class: 'player-tvband' }, tvPlayBtn, bandLogo, bandInfo);
 
   function actionBtn(ic: 'starOutline' | 'prev' | 'next' | 'menu' | 'aspect' | 'audio' | 'airplay' | 'layers' | 'subtitles' | 'moon', label: string, onClick: () => void, extra?: string): { btn: HTMLButtonElement; label: HTMLElement } {
     const lab = h('span', { class: 'btn-label', text: label });
@@ -274,9 +267,9 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   const aSleep = actionBtn('moon', 'Temporizador', () => openSleepMenu(programmeEnd));
   const aNext = actionBtn('next', 'Siguiente', () => go(1));
   const aFav = actionBtn('starOutline', 'Favorito', () => toggleFavorite(channel), 'player-actfav');
-  const tvActions = h('div', { class: 'player-tvactions' }, aPrev.btn, aList.btn, aFav.btn, aVer.btn, aAspect.btn, aAudio.btn, aSubs.btn, aSleep.btn, aAir.btn, aNext.btn);
+  const tvActions = h('div', { class: 'player-tvactions' }, aPrev.btn, aNext.btn, aList.btn, aFav.btn, aVer.btn, aAspect.btn, aAudio.btn, aSubs.btn, aSleep.btn, aAir.btn);
 
-  const bottom = h('div', { class: 'player-bottom' }, controls, tvBand, tvActions);
+  const bottom = h('div', { class: 'player-bottom' }, controls, tvBand, tvActions, bandClock);
 
   /* TV: rótulo compacto al cambiar de canal con los controles ocultos, número tecleado y panel lateral. */
   const zapNum = h('span', { class: 'zap-num' });
@@ -419,7 +412,6 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   function updateHeader(): void {
     titleNum.textContent = String(index + 1) + ' · ';
     titleText.textContent = channel.name;
-    bandCh.textContent = String(index + 1) + ' · ' + channel.name;
     groupText.textContent = groupLabel(channel.group);
     updateLogo(logo, channel.name, channel.logo);
     updateLogo(bandLogo, channel.name, channel.logo);
@@ -447,26 +439,15 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   function paintBand(info: BandInfo | null): void {
     const hasNow = !!info && info.nowTitle !== '';
     if (hasNow && info) {
-      setText(bandK1, 'Ahora:');
       setText(bandT1, info.nowTitle);
       setText(bandR1, info.nowRange);
       bandBar.classList.remove('hidden');
       bandBar.setAttribute('aria-valuenow', String(info.pct));
       bandFill.style.width = info.pct + '%';
     } else {
-      setText(bandK1, '');
       setText(bandT1, channel.name);
       setText(bandR1, '');
       bandBar.classList.add('hidden');
-    }
-    if (info && info.nextTitle !== '') {
-      setText(bandK2, 'Siguiente:');
-      setText(bandT2, info.nextTitle);
-      setText(bandR2, info.nextRange);
-    } else {
-      setText(bandK2, '');
-      setText(bandT2, groupLabel(channel.group));
-      setText(bandR2, '');
     }
   }
 

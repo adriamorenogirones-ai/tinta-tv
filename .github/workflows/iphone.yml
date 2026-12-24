@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: iphone
+  cancel-in-progress: true
+
 jobs:
   iphone:
     runs-on: xcode-27
@@ -33,6 +37,7 @@ jobs:
           ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=440 -t 60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -movflags +faststart srv/peli.mp4
           ffmpeg -v error -i srv/peli.mp4 -c copy -f hls -hls_time 4 -hls_list_size 0 srv/directo.m3u8
       - name: Probar en el simulador
+        timeout-minutes: 12
         shell: bash -eo pipefail {0}
         run: |
           # Un nombre y no una IP: así se prueba de verdad el permiso de http del Info.plist (las IP locales van aparte).
@@ -42,12 +47,14 @@ jobs:
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath dds CODE_SIGNING_ALLOWED=NO build | tail -5
           xcrun simctl list runtimes devices available | grep -E "iOS|iPhone" | head -20
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS-27' in k for x in d[k] if x['name'].startswith('iPhone')][0])")
-          xcrun simctl boot $ID; xcrun simctl bootstatus $ID
+          date; xcrun simctl boot $ID; xcrun simctl bootstatus $ID
           xcrun simctl status_bar booted override --time 9:41
-          (cd srv && python3 ../ios/prueba/servidor.py ../fotos > ../fotos/registro.txt 2>&1) &
+          # Sin salida heredada y cerrado al acabar: si no, el paso espera al servidor para siempre.
+          (cd srv && exec python3 ../ios/prueba/servidor.py ../fotos) > fotos/registro.txt 2>&1 < /dev/null &
+          SRV=$!; trap 'kill $SRV' EXIT
           sleep 2; curl -sf http://$IP:8000/directo.m3u8 | head -3
           xcrun simctl install booted dds/Build/Products/Debug-iphonesimulator/App.app
-          xcrun simctl launch booted app.tintatv.player
+          date; xcrun simctl launch booted app.tintatv.player
           for i in $(seq 1 60); do [ -f fotos/fin.txt ] && break; sleep 3; done
           xcrun simctl io booted screenshot fotos/ultima.png
           grep APP fotos/registro.txt || true

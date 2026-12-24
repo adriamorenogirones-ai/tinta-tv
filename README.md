@@ -85,7 +85,7 @@ npm run preview      # sirve dist/ para probarlo
 npm run icons        # regenera iconos PNG/SVG y recursos Android (scripts/gen-icons.mjs, sin dependencias)
 npm run cap:config   # genera capacitor.config.json (y la copia de respaldo del APK) desde la plantilla y TINTA_WEB_URL
 npm run cap:sync     # cap:config + build + npx cap sync android (copia dist/ al proyecto Android)
-npm run apk          # cap:sync + ./gradlew assembleDebug (necesita JDK 17 y Android SDK)
+npm run apk          # cap:sync + ./gradlew assembleRelease (necesita JDK 17 y Android SDK)
 
 # APK que carga la web publicada (ver "APK con la web publicada"):
 TINTA_WEB_URL=https://midominio.com/tinta/ npm run apk
@@ -98,8 +98,8 @@ Nota técnica: la configuración de Capacitor es `capacitor.config.json` y no `.
 ### Opción A: APK con Downloader (recomendada)
 
 1. En un ordenador con JDK 17 y Android SDK: `npm install && npm run apk`
-   (equivale a `npm run cap:sync` y luego `./gradlew assembleDebug` dentro de `android/`; también puedes abrir `android/` en Android Studio y compilar desde allí). Si ya publicaste `dist/` y quieres que las mejoras lleguen sin reinstalar: `TINTA_WEB_URL=https://tu-dominio/ruta/ npm run apk` (ver [APK con la web publicada](#apk-con-la-web-publicada-actualizaciones-sin-reinstalar)).
-2. El APK queda en `android/app/build/outputs/apk/debug/app-debug.apk`. Es un APK de depuración firmado con la clave de debug de Android; sirve para instalarlo directamente.
+   (equivale a `npm run cap:sync` y luego `./gradlew assembleRelease` dentro de `android/`; también puedes abrir `android/` en Android Studio y compilar desde allí). Si ya publicaste `dist/` y quieres que las mejoras lleguen sin reinstalar: `TINTA_WEB_URL=https://tu-dominio/ruta/ npm run apk` (ver [APK con la web publicada](#apk-con-la-web-publicada-actualizaciones-sin-reinstalar)).
+2. El APK queda en `android/app/build/outputs/apk/release/app-release.apk`. No es depurable; va firmado con la clave de este ordenador (`~/.android/debug.keystore`), que hay que conservar para poder actualizar sin perder datos.
 3. Súbelo a un hosting que tengas y acórtale la URL para poder teclearla con el mando.
 4. En el Fire TV, si no ves «Opciones para desarrolladores»: Ajustes → Mi Fire TV → Acerca de, sobre el nombre del aparato pulsa 7 veces el botón central. Después, Ajustes → Mi Fire TV → Opciones para desarrolladores → **Instalar apps desconocidas** (Fire OS 7 y 8: actívalo para Downloader; en Fire OS 5 y 6 se llama «Apps de orígenes desconocidos»).
 5. Abre **Downloader** (se instala desde la tienda de Amazon), escribe la URL corta en el campo URL, descarga e instala.
@@ -113,7 +113,8 @@ Abre en Silk la URL https donde publiques la PWA (ver "Publicar"). Funciona igua
 
 ## iPhone
 
-- iOS no admite APK. TestFlight y AltStore quedan fuera de alcance de este proyecto.
+- **App propia** (`ios/`): se instala con Xcode y una cuenta de Apple gratuita; caduca a los 7 días y hay que renovarla. `npm run iphone:sync` copia la web dentro del proyecto. `.github/workflows/iphone.yml` la compila y la prueba en un iPhone simulado. Reproduce canales HLS y películas MP4; MKV no.
+- La alternativa es la aplicación web:
 - La PWA exige **HTTPS** (salvo `localhost`). Publica `dist/` en un hosting HTTPS.
 - En Safari abre la URL → botón **Compartir** → **Añadir a pantalla de inicio**.
 - Safari y la PWA instalada tienen **almacenamiento separado**: lo que importaste en Safari no aparece en la PWA. Para pasarlo, en Safari exporta una copia o usa, en la PWA, **Añadir lista → "Pegar enlace de traspaso"** con el enlace del QR/URL de traspaso (el QR abre Safari, no la PWA).

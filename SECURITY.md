@@ -118,6 +118,20 @@ Decisión del usuario: el APK de Fire TV carga la app desde su web publicada (ht
 9. **Datos**: la web publicada y la copia instalada son orígenes distintos con almacenamiento separado (nada se mezcla). El código de aparato se comparte por el almacén nativo; con la web publicada comprometida, ese código y las listas de ese origen quedarían expuestos (ver riesgo principal).
 10. **Sin bucles ni cierres inesperados**: la vuelta a la copia instalada ocurre una vez por arranque (`forceLocal`), no hay recarga automática periódica, y la recarga por inactividad (30 min en segundo plano) usa la misma URL configurada.
 
+## U20 · Revisión de la tele y el iPhone (24 de diciembre de 2026)
+
+| Sev. | Hallazgo | Estado |
+|------|----------|--------|
+| A | El APK instalado era de depuración: cualquiera con acceso adb podía inspeccionar el WebView y copiar los datos (`run-as`), y Capacitor escribía la consola en el registro de Android. Medido en el Fire TV: al abrir un canal, 12 líneas con la URL completa, usuario y contraseña incluidos. | Corregido: `npm run apk` genera la versión release y `loggingBehavior` es `none`. Medido después en el mismo Fire TV: 0 líneas, sin `run-as`, sin socket de inspección. |
+| M | `LogoProxy` seguía redirecciones y aceptaba direcciones de la red de casa: una lista maliciosa podía hacer que la tele llamara al router u otros aparatos (petición ciega). | Corregido: se comprueba cada salto (`isPublicHttp`, `LogoProxyTest`). Residuo: un DNS que cambie de respuesta entre la comprobación y la conexión. |
+| M | Las acciones de GitHub que publican la web iban por etiqueta, que su autor puede mover. | Corregido: fijadas por SHA. Los permisos del flujo ya eran mínimos. |
+| B | iPhone: `NSAllowsArbitraryLoads` abría `http` a toda la app. | Corregido: `NSAllowsArbitraryLoadsInWebContent`, solo para la parte web, que es la que descarga listas y canales. |
+
+- **Firma**: el APK se firma con la clave `~/.android/debug.keystore` del Mac del autor (no está en el repositorio), para poder actualizar sin perder datos. Su contraseña es la estándar, así que quien consiga ese archivo podría firmar una actualización falsa. No subirlo a ningún sitio.
+- **iPhone**: todo va dentro de la app (no carga la web publicada), sin esquemas de URL propios, sin inspección remota y sin registro. iOS aísla sus datos y los cifra con el código del teléfono.
+- **La web publicada manda en la tele**: quien controle la cuenta de GitHub controla lo que se ejecuta en ella. La cuenta debe tener verificación en dos pasos.
+- **adb activado en la tele**: mientras lo esté, un equipo de la red ya autorizado puede instalar o borrar apps. Apagarlo si no se usa.
+
 ## Dependencias
 
 - `npm audit --omit=dev`: **0 vulnerabilidades** (hls.js, qrcode-generator, @capacitor/core, @capacitor/android).
@@ -129,7 +143,7 @@ No es un hallazgo de seguridad, pero un WebView antiguo sin `Object.entries` rom
 
 ## Riesgos residuales inherentes
 
-- **Logos `http://` en el APK** (`LogoProxy.java`): la página los pide a `/__tinta_logo?u=…` en su propio origen y el APK los descarga y guarda 30 días. Solo `http://`, solo respuestas `image/*`, 1 MB como máximo, sin cookies.
+- **Logos `http://` en el APK** (`LogoProxy.java`): la página los pide a `/__tinta_logo?u=…` en su propio origen y el APK los descarga y guarda 30 días. Solo `http://`, solo respuestas `image/*`, 1 MB como máximo, sin cookies, y nunca hacia direcciones locales o privadas (tampoco tras una redirección).
 - **HTTP sin cifrar**: listas y streams `http://` viajan en claro; el proveedor de red y cualquiera en el camino pueden leer o alterar listas, URLs y credenciales Xtream (que se envían por la URL de `get.php`). No se puede evitar sin romper la mayoría de servicios IPTV. Un atacante en la red podría inyectar canales o logos: por eso todo se valida y se pinta como texto, y las URLs solo pueden ser http(s) reproducidas por `<video>`/hls.js.
 - **Credenciales Xtream en el dispositivo**: guardadas en IndexedDB en claro (aceptado en el encargo); en un APK no hay `allowBackup`, pero un teléfono con root, o un navegador de escritorio compartido, las expone. "Borrar todos los datos" las elimina. Además cada URL de canal Xtream las lleva incrustadas, de modo que están en memoria y en IndexedDB varias veces.
 - **QR con contraseña legible**: quien vea o fotografíe el QR (o el enlace copiado) puede usarla. Se muestra solo bajo demanda, con aviso y botón "Ocultar". Un enlace `#cfg` pegado en un chat o historial queda registrado fuera de la app.

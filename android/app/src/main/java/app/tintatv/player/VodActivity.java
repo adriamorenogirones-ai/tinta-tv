@@ -119,7 +119,7 @@ public class VodActivity extends Activity {
         view.setShowSubtitleButton(true);
         view.setShowPreviousButton(items.size() > 1);
         view.setShowNextButton(items.size() > 1);
-        view.setControllerShowTimeoutMs(4000);
+        view.setControllerShowTimeoutMs(3000);
         view.setControllerAutoShow(true);
         int accent = getResources().getColor(R.color.vod_accent);
         DefaultTimeBar bar = view.findViewById(androidx.media3.ui.R.id.exo_progress);

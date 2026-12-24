@@ -10,7 +10,7 @@
  * PREVIA (un único motor de vídeo); Intro otra vez sobre el mismo canal, o Intro sobre la vista previa, lo pasa a pantalla
  * completa REUTILIZANDO el mismo <video> y el mismo motor (no vuelve a cargar la emisión). Al cerrar el reproductor
  * el motor vuelve a la vista previa y el foco a la fila del canal. ↑ ↓ en la lista solo mueven el foco: el vídeo no
- * cambia hasta pulsar Intro. Menú marca/desmarca el favorito o abre las acciones de un grupo. Atrás vuelve al inicio
+ * cambia hasta pulsar Intro. Mantener OK (o Menú) marca/desmarca el favorito o abre las acciones de un grupo. Atrás vuelve al inicio
  * (y para la vista previa); antes cierra la vista de grupos ocultos o borra el texto de la casilla de categorías.
  */
 import type { Channel, EpgProgramme, PlayerState } from '../types';
@@ -52,6 +52,7 @@ import {
 import { clear, h, icon } from './dom';
 import { createLogo, updateLogo } from './logo';
 import { hasToastAction } from './toast';
+import { createHold } from '../hold';
 import { createVirtualList } from './virtualList';
 import type { VirtualList, VirtualRenderer } from './virtualList';
 import {
@@ -251,6 +252,31 @@ export function createTvLive(app: AppContext): LiveView {
     renderer: createLiveRowRenderer({ isFavorite, isCurrent: isCurrentChannel }),
     onActivate: (_i, ch) => onChannelOk(ch),
   });
+
+  // OK corto pone el canal; mantenido, lo marca como favorito. Se atiende antes que la lista, que actuaría al apretar.
+  const okHold = createHold<Channel>(
+    (ch) => onChannelOk(ch),
+    (ch) => void toggleFavorite(ch),
+  );
+  const isOk = (ev: KeyboardEvent): boolean => ev.key === 'Enter' || ev.keyCode === 13 || ev.keyCode === 23;
+  chEl.addEventListener(
+    'keydown',
+    (ev) => {
+      const ch = isOk(ev) ? channelOfRow(ev.target as HTMLElement) : null;
+      if (!ch) {
+        okHold.cancel();
+        return;
+      }
+      ev.preventDefault();
+      ev.stopPropagation();
+      okHold.down(ch, ev.repeat);
+    },
+    true,
+  );
+  const onOkUp = (ev: KeyboardEvent): void => {
+    if (isOk(ev)) okHold.up();
+  };
+  window.addEventListener('keyup', onOkUp, true);
 
   function applyPitch(): void {
     catVl.setRowHeight(remPitch(CAT_PITCH_REM));
@@ -645,7 +671,7 @@ export function createTvLive(app: AppContext): LiveView {
     return emptyState({
       icon: 'starOutline',
       title: 'Aún no tienes favoritos',
-      text: 'Elige un canal, pulsa la tecla Menú del mando (☰) y aparecerá aquí.',
+      text: 'Ponte encima de un canal y mantén pulsado OK un segundo: aparecerá aquí.',
       actions: [{ label: 'Ver todos los canales', primary: true, autofocus: true, onClick: showAll }],
     });
   }
@@ -796,7 +822,7 @@ export function createTvLive(app: AppContext): LiveView {
       const ch = channelOfRow(t);
       return [
         ['OK', ch && previewShows(ch) ? 'Pantalla completa' : 'Ver'],
-        ['Menú', ch && isFavorite(ch) ? 'Quitar favorito' : 'Favorito'],
+        ['Mantén OK', ch && isFavorite(ch) ? 'Quitar favorito' : 'Favorito'],
         back,
       ];
     }
@@ -1372,6 +1398,8 @@ export function createTvLive(app: AppContext): LiveView {
       unsubEpg();
       unsubSleep();
       unhook();
+      okHold.cancel();
+      window.removeEventListener('keyup', onOkUp, true);
       catVl.destroy();
       chVl.destroy();
     },

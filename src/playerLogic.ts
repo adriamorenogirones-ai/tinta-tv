@@ -300,3 +300,12 @@ export function progressText(status: string, attempt: number, maxAttempts: numbe
   if (status === 'loading' || status === 'retrying') return 'Reintentando ' + attempt + ' de ' + maxAttempts + '…';
   return '';
 }
+
+/**
+ * ¿Se pueden esconder las barras del reproductor? Emitiendo, sí; y también mientras se recupera de un corte si el canal
+ * ya había arrancado: si no, con una señal inestable las barras no se irían nunca.
+ */
+export function canHideBars(status: string, paused: boolean, started: boolean): boolean {
+  if (status === 'playing') return !paused;
+  return started && (status === 'loading' || status === 'retrying');
+}

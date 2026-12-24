@@ -30,7 +30,7 @@ import { getSettings, updateSettings } from '../settings';
 import { getNowNext, subscribeEpg } from '../epg';
 import { appendDigit, channelIndexForNumber, describeNowNext, digitOfKey, nowLineText } from '../tvLogic';
 import type { BandInfo } from '../tvLogic';
-import { AUTOPLAY_MESSAGE, progressText } from '../playerLogic';
+import { AUTOPLAY_MESSAGE, canHideBars, progressText } from '../playerLogic';
 import type { MediaAction, NavAction } from '../nav';
 import { isFavorite, recordPlayed, subscribeState, toggleFavorite } from '../state';
 import { h, icon, isVisible } from './dom';
@@ -593,7 +593,7 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   }
 
   function canHide(): boolean {
-    return !destroyed && !!state && state.status === 'playing' && !video.paused && !airplayWireless && !hasOpenDialog() && !panelOpen;
+    return !destroyed && !!state && canHideBars(state.status, video.paused, recorded) && !airplayWireless && !hasOpenDialog() && !panelOpen;
   }
 
   function scheduleHide(): void {
@@ -791,7 +791,8 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
       aSubs.label.textContent = 'Subtítulos: ' + (on || 'no');
     }
 
-    if (s === 'playing' && !recorded && st.channel === channel) {
+    const started = s === 'playing' && !recorded && st.channel === channel;
+    if (started) {
       recorded = true;
       recordPlayed(channel);
     }
@@ -803,10 +804,12 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     }
     if (entering && s === 'playing') {
       // Zapping en TV con los controles ocultos: el rótulo basta, no se muestran los controles al empezar a emitir.
+      // Tampoco al volver de un corte o de una pausa: solo cuando el canal arranca.
       if (zapping && !uiVisible) zapping = false;
-      else showUi();
+      else if (started) showUi();
     }
-    scheduleHide();
+    // Sin reiniciar la cuenta: con cortes llegan avisos cada poco y las barras no se esconderían nunca.
+    if (!hideTimer) scheduleHide();
     raf(fixFocus);
   }
 

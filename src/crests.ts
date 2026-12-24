@@ -1,4 +1,4 @@
-/** Escudos de Primera y Segunda (temporada 2026/27) y logos de las dos ligas, por el nombre con el que salen en la guía. */
+/** Escudos de Primera, Segunda y Primera Federación (temporada 2026/27) y logos de las dos ligas, por el nombre con el que salen en la guía. */
 import { fold } from './tvLogic';
 
 const FILES = import.meta.glob<string>('./img/escudos/*.png', { eager: true, query: '?url', import: 'default' });
@@ -6,11 +6,11 @@ const FILES = import.meta.glob<string>('./img/escudos/*.png', { eager: true, que
 /** archivo: nombres posibles, ya sin acentos ni siglas (ver `clubKey`). */
 const CLUBS: { [file: string]: string } = {
   alaves: 'alaves|deportivo alaves',
-  athletic: 'athletic|athletic bilbao',
-  atletico: 'atletico|atletico madrid|atl madrid|at madrid',
+  athletic: 'athletic|athletic bilbao|athletic b|bilbao athletic|athletic bilbao b',
+  atletico: 'atletico|atletico madrid|atl madrid|at madrid|atletico madrileno|atletico madrid b',
   barcelona: 'barcelona|barca',
   celta: 'celta|celta vigo|celta fortuna|celta b',
-  deportivo: 'deportivo|deportivo coruna|deportivo la coruna|depor',
+  deportivo: 'deportivo|deportivo coruna|deportivo la coruna|depor|deportivo fabril|fabril',
   elche: 'elche',
   espanyol: 'espanyol|espanyol barcelona',
   getafe: 'getafe',
@@ -20,11 +20,11 @@ const CLUBS: { [file: string]: string } = {
   racing: 'racing|racing santander|real racing|r racing',
   rayo: 'rayo|rayo vallecano|rayo vallecano madrid',
   betis: 'betis|real betis|real betis balompie',
-  'real-madrid': 'real madrid|r madrid',
+  'real-madrid': 'real madrid|r madrid|real madrid castilla|rm castilla|castilla',
   'real-sociedad': 'real sociedad|r sociedad|real sociedad b|real sociedad ii',
   sevilla: 'sevilla',
   valencia: 'valencia',
-  villarreal: 'villarreal',
+  villarreal: 'villarreal|villarreal b',
   albacete: 'albacete|albacete balompie',
   almeria: 'almeria',
   burgos: 'burgos',
@@ -45,6 +45,42 @@ const CLUBS: { [file: string]: string } = {
   valladolid: 'valladolid|real valladolid',
   sporting: 'sporting|sporting gijon|real sporting|real sporting gijon',
   tenerife: 'tenerife',
+  // Primera Federación: para cuando suban, y para la Copa del Rey
+  aguilas: 'aguilas',
+  alcorcon: 'alcorcon',
+  algeciras: 'algeciras',
+  antequera: 'antequera|antequera ccf',
+  arenas: 'arenas|arenas getxo',
+  aviles: 'aviles|real aviles|aviles industrial|real aviles industrial',
+  barakaldo: 'barakaldo',
+  cacereno: 'cacereno|cp cacereno',
+  cartagena: 'cartagena',
+  coria: 'coria',
+  'cultural-leonesa': 'cultural leonesa|cultural|cultural y deportiva leonesa|cyd leonesa',
+  europa: 'europa',
+  extremadura: 'extremadura',
+  hercules: 'hercules|hercules alicante',
+  huesca: 'huesca',
+  ibiza: 'ibiza',
+  jaen: 'jaen|real jaen',
+  logrones: 'logrones',
+  lugo: 'lugo',
+  majadahonda: 'rayo majadahonda|majadahonda',
+  merida: 'merida',
+  mirandes: 'mirandes',
+  murcia: 'murcia|real murcia',
+  nastic: 'nastic|nastic tarragona|gimnastic|gimnastic tarragona',
+  ourense: 'ourense',
+  ponferradina: 'ponferradina',
+  pontevedra: 'pontevedra',
+  'racing-ferrol': 'racing ferrol',
+  'real-union': 'real union|real union irun',
+  'sant-andreu': 'sant andreu|ue sant andreu',
+  teruel: 'teruel',
+  torremolinos: 'torremolinos|juventud torremolinos',
+  unionistas: 'unionistas|unionistas salamanca',
+  zamora: 'zamora',
+  zaragoza: 'zaragoza|real zaragoza',
 };
 
 const BY_KEY: { [key: string]: string } = Object.create(null);
@@ -65,7 +101,7 @@ function file(name: string): string {
   return FILES['./img/escudos/' + name + '.png'] || '';
 }
 
-/** Dirección del escudo, o '' si el equipo no es de Primera ni de Segunda. */
+/** Dirección del escudo, o '' si el equipo no es de Primera, Segunda ni Primera Federación. */
 export function crestUrl(team: string, sport: string): string {
   if (SPORTS.indexOf(sport) < 0) return '';
   const f = BY_KEY[clubKey(team)];

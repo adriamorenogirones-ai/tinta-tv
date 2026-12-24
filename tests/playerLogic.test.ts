@@ -3,6 +3,7 @@ import {
   AUTOPLAY_MESSAGE,
   BACKOFF_MS,
   candidateUrls,
+  canHideBars,
   chooseEngine,
   failureMessage,
   fallbackTimeoutMs,
@@ -271,5 +272,17 @@ describe('F5 · texto de progreso coherente durante los reintentos', () => {
   it('otros estados no tienen texto de progreso', () => {
     expect(progressText('playing', 2, 3)).toBe('');
     expect(progressText('error', 3, 3)).toBe('');
+  });
+});
+
+describe('esconder las barras', () => {
+  it('emitiendo o recuperándose de un corte, sí; en pausa, con error o arrancando, no', () => {
+    expect(canHideBars('playing', false, true)).toBe(true);
+    expect(canHideBars('loading', true, true)).toBe(true);
+    expect(canHideBars('retrying', true, true)).toBe(true);
+    expect(canHideBars('playing', true, true)).toBe(false);
+    expect(canHideBars('paused', true, true)).toBe(false);
+    expect(canHideBars('error', false, true)).toBe(false);
+    expect(canHideBars('loading', false, false)).toBe(false);
   });
 });

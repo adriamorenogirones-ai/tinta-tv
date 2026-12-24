@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { expiryNotice, listDue, LIST_REFRESH_MS } from '../src/listAuto';
-import { buildEvents, parseSport } from '../src/sports';
+import { buildEvents, parseSport, todayEvents } from '../src/sports';
 import type { Playlist } from '../src/types';
 
 const F = 'Deportes,Fútbol | 2026 | TP · Texto';
@@ -22,6 +22,20 @@ describe('deportes de la guía', () => {
     expect(e[0].guideIds).toEqual(['c1', 'c2']);
     expect(buildEvents(all, { now: 0, chosen: ['laliga'], replays: false }).map((x) => x.title)).toEqual(['C - D']);
     expect(buildEvents(all, { now: 0, chosen: ['laliga'], replays: true }).length).toBe(2);
+  });
+});
+
+describe('portada de hoy', () => {
+  const at = (day: number, hour: number): number => new Date(2026, 11, day, hour).getTime();
+  const ev = (id: string, day: number, hour: number) => ({ id, start: at(day, hour), stop: at(day, hour + 2), live: id !== 'repetición' });
+  const all = [ev('ayer', 23, 20), ev('anoche', 23, 23), ev('mañana temprano', 24, 9), ev('mediodía', 24, 12), ev('tarde', 24, 18), ev('noche', 24, 22), ev('pasado', 25, 1), ev('repetición', 24, 19)];
+  const ids = (now: number): string[] => todayEvents(all, now).map((e) => e.id);
+  it('solo lo de hoy: en juego, por jugar y terminado', () => {
+    expect(ids(at(24, 19))).toEqual(['tarde', 'noche', 'mediodía', 'mañana temprano']);
+  });
+  it('de madrugada sigue lo de anoche hasta que acaba y no sale lo de otro día', () => {
+    expect(ids(at(24, 0))).toEqual(['anoche', 'mañana temprano', 'mediodía', 'tarde', 'noche']);
+    expect(ids(at(24, 8))).toEqual(['mañana temprano', 'mediodía', 'tarde', 'noche']);
   });
 });
 

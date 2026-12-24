@@ -14,7 +14,8 @@
       indexedDB.open('canal').onsuccess = function (e) {
         var t = e.target.result.transaction(['channels', 'epg', 'epgMeta'], 'readwrite'), cs = t.objectStore('channels'), m = 60000, now = Date.now();
         cs.getAll().onsuccess = function (r) { r.target.result.slice(0, 3).forEach(function (c, i) { c.tvgId = 'p' + (i + 1); cs.put(c); }); };
-        [['p1', 'DIRECTO Carrera: GP de España · Fórmula 1', 'Automovilismo', -30], ['p2', 'DIRECTO Jornada 17: FC Barcelona - Real Sociedad · LaLiga EA Sports', 'Fútbol', 90], ['p3', 'DIRECTO Clasificación: GP de Italia · Fórmula 1', 'Automovilismo', 200]].forEach(function (p) {
+        t.objectStore('epg').clear();
+        [['p1', 'DIRECTO Carrera: GP de España · Fórmula 1', 'Automovilismo', -30], ['p2', 'DIRECTO Jornada 17: FC Barcelona - Real Sociedad · LaLiga EA Sports', 'Fútbol', 90], ['p3', 'DIRECTO Clasificación: GP de Italia · Fórmula 1', 'Automovilismo', 100], ['p3', 'DIRECTO Jornada 17: Girona - Valencia · LaLiga EA Sports', 'Fútbol', -300], ['p2', 'DIRECTO Jornada 17: Sevilla - Getafe · LaLiga EA Sports', 'Fútbol', 1440]].forEach(function (p) {
           t.objectStore('epg').add({ channelId: p[0], title: p[1], desc: 'Deportes,' + p[2], start: now + p[3] * m, stop: now + (p[3] + 120) * m });
         });
         t.objectStore('epgMeta').put({ updatedAt: now, source: 'prueba', channels: 3, programmes: 3, ids: ['p1', 'p2', 'p3'], auto: false }, 'meta');
@@ -29,7 +30,7 @@
     try {
       await z(2500);
       if (sessionStorage.fase2) {
-        await z(2000); await log('portada: ' + (document.querySelector('.ev-hero') || document.body).innerText.replace(/\n/g, ' / ').slice(0, 200)); await log('foto:95-portada-claro'); await log('aspecto:dark'); await z(1500); await log('foto:96-portada-oscuro'); await log('aspecto:light'); await z(500);
+        await z(2000); await log('portada: ' + (document.querySelector('.ev-hero') || document.body).innerText.replace(/\n/g, ' / ').slice(0, 200) + ' || ' + (document.querySelector('.home-lines') || document.body).innerText.replace(/\n/g, ' / ')); await log('foto:95-portada-claro'); await log('aspecto:dark'); await z(1500); await log('foto:96-portada-oscuro'); await log('aspecto:light'); await tap(/^Ver deportes$/); await log('deportes: ' + document.querySelector('.sp-days').innerText.replace(/\n/g, ' / ')); await log('foto:97-deportes');
         await log('fin OK'); return;
       }
       await log('inicio ' + location.origin + ' ' + innerWidth + 'x' + innerHeight + ' arriba=' + getComputedStyle(document.documentElement).getPropertyValue('--sat'));
@@ -44,6 +45,7 @@
         await tap(/Importar desde Xtream/); await z(3000); await log('foto:3-importada');
         await tap(/Ver canales/);
       }
+      if ('__SOLO__' === 'portada') { await guia(); sessionStorage.fase2 = 1; location.reload(); return; }
       await z(1500); await log('foto:4-inicio'); 
       if ('__SOLO__' !== 'serie') {
       await tap(/^En directo$/); await log('foto:4b-canales');

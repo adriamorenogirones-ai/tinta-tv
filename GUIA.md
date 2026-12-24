@@ -172,6 +172,10 @@ Si tu lista es de tipo **Xtream** y tu proveedor las incluye, en el inicio apare
 
 En **Guía** ves qué dan ahora y más tarde: flechas para moverte, **OK** para verlo. Arriba puedes buscar un programa o un equipo. En **Elegir deportes** marcas tus competiciones y solo esas salen en el inicio.
 
+### Deportes en el inicio
+
+El inicio enseña **solo lo que se juega hoy** de las competiciones que marques, desde las 00:00 hasta las 24:00: primero lo que está en juego, luego lo que falta y al final lo que ya ha terminado, con la etiqueta «Terminado». No salen repeticiones ni nada de otro día; lo de los próximos días está en **Ver deportes**. La guía no trae marcadores, así que no se ve el resultado.
+
 ### Tema
 
 En **Ajustes > Pantalla > Tema**, **Sistema** cambia solo entre «Tinta y papel» y «Alto contraste»:

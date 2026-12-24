@@ -185,6 +185,24 @@ export function buildEvents(programmes: EpgProgramme[], o: EventOptions): SportE
   return out.sort((a, b) => a.start - b.start || (a.live === b.live ? 0 : a.live ? -1 : 1));
 }
 
+/** Medianoche con la que empieza el día de `ms`. */
+export function dayStart(ms: number): number {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+/**
+ * Portada: solo lo que se juega hoy (nunca repeticiones), el día entero (y lo que empezó anoche y sigue en marcha). Primero lo que está en
+ * juego, luego lo que falta por hora y, al final, lo terminado, empezando por lo último.
+ */
+export function todayEvents<T extends { start: number; stop: number; live: boolean }>(evs: T[], now: number): T[] {
+  const today = dayStart(now);
+  const rank = (e: T): number => (e.stop <= now ? 2 : e.start > now ? 1 : 0);
+  return evs
+    .filter((e) => e.live && (dayStart(e.start) === today || (e.start < now && e.stop > now)))
+    .sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? b.start - a.start : a.start - b.start));
+}
+
 const DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 /** «Hoy», «Mañana» o «sábado 27». */
 export function dayLabel(ms: number, now: number): string {

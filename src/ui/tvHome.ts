@@ -18,6 +18,7 @@ import type { IconName } from './dom';
 import { createLogo, updateLogo } from './logo';
 import { channelsLabel, formatClock } from './shared';
 import type { AppContext } from './shared';
+import { dayStart, todayEvents } from '../sports';
 import { eventCard } from './sportsCard';
 import { openVod } from './vodView';
 
@@ -38,7 +39,9 @@ export interface HomeView {
 
 const CLOCK_MS = 15000;
 const EVENTS_MS = 5 * 60000;
-const MAX_CARDS = 4;
+/** En la tele no hay que desplazarse: lo que no cabe está en Deportes. En el móvil sale todo lo de hoy. */
+const MAX_TV = 4;
+const MAX_MOBILE = 30;
 const MAX_CONT = 3;
 const DAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -55,7 +58,7 @@ export function createTvHome(app: AppContext, hooks: HomeHooks): HomeView {
   const weekday = h('span');
   const date = h('span');
   const clock = h('div', { class: 'home-clock' });
-  const head = h('header', { class: 'home-head' }, h('h2', { class: 'home-h', text: 'Próximos partidos' }), h('div', { class: 'home-date' }, weekday, date), clock);
+  const head = h('header', { class: 'home-head' }, h('h2', { class: 'home-h', text: 'Deportes de hoy' }), h('div', { class: 'home-date' }, weekday, date), clock);
 
   /* ---------------- menú ---------------- */
   function item(id: string, label: string, ic: IconName, run: () => void): HTMLButtonElement {
@@ -78,7 +81,7 @@ export function createTvHome(app: AppContext, hooks: HomeHooks): HomeView {
 
   /* ---------------- partidos ---------------- */
   const cards = h('div', { class: 'home-cards' });
-  const panel = h('section', { class: 'home-panel', attrs: { 'aria-label': 'Próximos partidos' } }, cards);
+  const panel = h('section', { class: 'home-panel', attrs: { 'aria-label': 'Partidos y pruebas de hoy' } }, cards);
 
   /* ---------------- pie: cuenta y «seguir viendo» ---------------- */
   const listText = h('span', { class: 'home-pill-text' });
@@ -169,9 +172,10 @@ export function createTvHome(app: AppContext, hooks: HomeHooks): HomeView {
   let cardSig = '';
   function renderEvents(): void {
     const now = Date.now();
-    const evs = events.filter((e) => e.stop > now);
+    const evs = todayEvents(events, now);
+    const max = app.mode() === 'tv' ? MAX_TV : MAX_MOBILE;
     const chosen = getSettings().sports.length > 0;
-    const sig = (chosen ? '1' : '0') + (eventsAt > 0 ? '1' : '0') + new Date(now).getDate() + '/' + evs.length + evs.slice(0, MAX_CARDS).map((e) => e.title + e.start + (e.start <= now) + e.channel.url).join('|');
+    const sig = (chosen ? '1' : '0') + (eventsAt > 0 ? '1' : '0') + new Date(now).getDate() + '/' + evs.length + evs.slice(0, max).map((e) => e.title + e.start + (e.start <= now) + (e.stop <= now) + e.channel.url).join('|');
     if (sig === cardSig) return;
     cardSig = sig;
     keepFocus(cards, () => {
@@ -180,17 +184,17 @@ export function createTvHome(app: AppContext, hooks: HomeHooks): HomeView {
       const more = (id: string, label: string, page: string): HTMLElement =>
         h('button', { class: 'btn home-more', text: label, attrs: { type: 'button', 'data-focus-key': 'home:' + id }, on: { click: () => { lastKey = 'home:' + id; app.openPage(page); } } });
       if (evs.length === 0) {
-        const text = !chosen ? 'Elige tus competiciones y aquí verás sus partidos.' : eventsAt === 0 ? 'Buscando partidos…' : 'No hay partidos de lo que has elegido en los próximos días.';
-        cards.appendChild(h('div', { class: 'home-hint' }, h('p', { text }), chosen && eventsAt === 0 ? null : more('pick', 'Elegir deportes', 'sports-pick')));
+        const text = !chosen ? 'Elige tus competiciones y aquí verás sus partidos.' : eventsAt === 0 ? 'Buscando partidos…' : 'Hoy no hay nada de lo que has elegido.';
+        cards.appendChild(h('div', { class: 'home-hint' }, h('p', { text }), !chosen ? more('pick', 'Elegir deportes', 'sports-pick') : eventsAt === 0 ? null : more('sports', 'Ver próximos días', 'sports')));
         return;
       }
       const lines = h('div', { class: 'home-lines' });
-      for (let i = 0; i < evs.length && i < MAX_CARDS; i++) {
+      for (let i = 0; i < evs.length && i < max; i++) {
         const key = 'home:ev:' + evs[i].start + evs[i].title;
         (i === 0 ? cards : lines).appendChild(eventCard(app, evs[i], key, () => { lastKey = key; }, i === 0 ? 'hero' : 'line'));
       }
       cards.appendChild(lines);
-      lines.appendChild(more('sports', evs.length > MAX_CARDS ? 'Ver los ' + evs.length + ' partidos' : 'Ver deportes', 'sports'));
+      lines.appendChild(more('sports', evs.length > max ? 'Ver los ' + evs.length + ' de hoy' : 'Ver deportes', 'sports'));
     });
   }
 
@@ -198,7 +202,7 @@ export function createTvHome(app: AppContext, hooks: HomeHooks): HomeView {
     window.clearTimeout(eventsTimer);
     eventsTimer = window.setTimeout(() => {
       const tok = ++eventsToken;
-      loadEvents().then(
+      loadEvents(dayStart(Date.now())).then(
         (evs) => {
           if (destroyed || tok !== eventsToken) return;
           events = evs;

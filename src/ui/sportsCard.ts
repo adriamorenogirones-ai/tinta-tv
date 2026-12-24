@@ -67,8 +67,9 @@ export type CardKind = 'hero' | 'line' | 'card';
 export function eventCard(app: AppContext, e: HomeEvent, key: string, onOpen?: () => void, kind: CardKind = 'card'): HTMLButtonElement {
   const now = Date.now();
   const on = e.start <= now;
-  const live = on && e.live;
-  const pill = live ? 'En directo' : on ? 'Repetición' : when(e.start, now);
+  const over = e.stop <= now;
+  const live = on && e.live && !over;
+  const pill = over ? 'Terminado' : live ? 'En directo' : on ? 'Repetición' : when(e.start, now);
   const d = new Date(e.start);
   const hm = formatHm(e.start);
   const day = DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];

@@ -2,7 +2,7 @@
 import { subscribeEpg } from '../epg';
 import { loadEvents } from '../guideData';
 import { getSettings, subscribe as subscribeSettings, updateSettings } from '../settings';
-import { SPORT_SECTIONS, dayLabel } from '../sports';
+import { SPORT_SECTIONS, dayLabel, dayStart } from '../sports';
 import { clear, h } from './dom';
 import { emptyState, registerPage } from './shared';
 import type { AppContext } from './shared';
@@ -28,8 +28,11 @@ function mountSports(host: HTMLElement, app: AppContext): () => void {
     replays.classList.toggle('is-on', on);
     replays.setAttribute('aria-checked', on ? 'true' : 'false');
     state.textContent = on ? 'Con repeticiones' : 'Solo directos';
-    loadEvents().then((evs) => {
+    loadEvents(dayStart(Date.now())).then((all) => {
       if (destroyed) return;
+      const now = Date.now();
+      // Lo que ya ha terminado hoy, al final.
+      const evs = all.filter((e) => e.stop > now).concat(all.filter((e) => e.stop <= now && e.live).reverse());
       const ae = document.activeElement as HTMLElement | null;
       const key = ae && box.contains(ae) ? ae.getAttribute('data-focus-key') : null;
       clear(box);
@@ -46,9 +49,8 @@ function mountSports(host: HTMLElement, app: AppContext): () => void {
       }
       let label = '';
       let grid: HTMLElement | null = null;
-      const now = Date.now();
       for (let i = 0; i < evs.length && i < 200; i++) {
-        const l = evs[i].start <= now ? 'Ahora' : dayLabel(evs[i].start, now);
+        const l = evs[i].stop <= now ? 'Terminado hoy' : evs[i].start <= now ? 'Ahora' : dayLabel(evs[i].start, now);
         if (l !== label || !grid) {
           label = l;
           grid = h('div', { class: 'sp-grid' });

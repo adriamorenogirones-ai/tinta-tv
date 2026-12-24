@@ -2,8 +2,6 @@
 name: Probar en iPhone
 
 on:
-  push:
-    branches: [iphone]
   workflow_dispatch:
 
 permissions:

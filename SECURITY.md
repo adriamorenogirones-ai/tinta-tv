@@ -129,6 +129,7 @@ No es un hallazgo de seguridad, pero un WebView antiguo sin `Object.entries` rom
 
 ## Riesgos residuales inherentes
 
+- **Logos `http://` en el APK** (`LogoProxy.java`): la página los pide a `/__tinta_logo?u=…` en su propio origen y el APK los descarga y guarda 30 días. Solo `http://`, solo respuestas `image/*`, 1 MB como máximo, sin cookies.
 - **HTTP sin cifrar**: listas y streams `http://` viajan en claro; el proveedor de red y cualquiera en el camino pueden leer o alterar listas, URLs y credenciales Xtream (que se envían por la URL de `get.php`). No se puede evitar sin romper la mayoría de servicios IPTV. Un atacante en la red podría inyectar canales o logos: por eso todo se valida y se pinta como texto, y las URLs solo pueden ser http(s) reproducidas por `<video>`/hls.js.
 - **Credenciales Xtream en el dispositivo**: guardadas en IndexedDB en claro (aceptado en el encargo); en un APK no hay `allowBackup`, pero un teléfono con root, o un navegador de escritorio compartido, las expone. "Borrar todos los datos" las elimina. Además cada URL de canal Xtream las lleva incrustadas, de modo que están en memoria y en IndexedDB varias veces.
 - **QR con contraseña legible**: quien vea o fotografíe el QR (o el enlace copiado) puede usarla. Se muestra solo bajo demanda, con aviso y botón "Ocultar". Un enlace `#cfg` pegado en un chat o historial queda registrado fuera de la app.

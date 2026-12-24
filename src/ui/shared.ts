@@ -422,6 +422,36 @@ export function createTvChannelRenderer(deps: TvRowDeps): VirtualRenderer<Channe
   };
 }
 
+/** Fila de «TV en directo»: número, logo, nombre y marca de favorito, en una sola línea. */
+export function createLiveRowRenderer(deps: { isFavorite(ch: Channel): boolean; isCurrent(ch: Channel): boolean }): VirtualRenderer<Channel> {
+  return {
+    create(): HTMLElement {
+      return h(
+        'div',
+        { class: 'row row-channel row-live', attrs: { role: 'button' } },
+        h('span', { class: 'row-num' }),
+        createLogo(),
+        h('div', { class: 'row-body' }, h('div', { class: 'row-title' }, h('span', { class: 'row-text' }))),
+        icon('star', { size: 16, class: 'row-star' }),
+      );
+    },
+    update(el: HTMLElement, ch: Channel, index: number): void {
+      rowChannel.set(el, ch);
+      const num = el.firstChild as HTMLElement;
+      const logo = num.nextSibling as HTMLElement;
+      const text = (logo.nextSibling as HTMLElement).firstChild!.firstChild as HTMLElement;
+      const n = String(index + 1);
+      if (num.textContent !== n) num.textContent = n;
+      updateLogo(logo, ch.name, ch.logo);
+      if (text.textContent !== ch.name) text.textContent = ch.name;
+      const fav = deps.isFavorite(ch);
+      el.classList.toggle('is-fav', fav);
+      el.classList.toggle('is-active', deps.isCurrent(ch));
+      el.setAttribute('aria-label', n + ', ' + ch.name + (fav ? ', favorito' : ''));
+    },
+  };
+}
+
 export interface GroupItem {
   /** Valor real de Channel.group ('' = sin grupo). */
   name: string;

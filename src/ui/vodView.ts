@@ -9,6 +9,7 @@ import { continueList, forgetWatched, hasVod, isDone, loadCatalog, loadDetail, n
 import type { Catalog, VodDetail, VodItem, VodKind, Watched } from '../vod';
 import { episodeLabel, playEpisode, playMovie } from '../vodPlay';
 import type { VodTitle } from '../vodPlay';
+import { imageSrc } from './logo';
 import { clear, h } from './dom';
 import { emptyState, registerKeyHook, registerPage, remPitch } from './shared';
 import type { AppContext } from './shared';
@@ -81,7 +82,7 @@ function mountCatalog(kind: VodKind, host: HTMLElement, app: AppContext): (() =>
         const box = node.firstChild as HTMLElement;
         const img = box.childNodes[1] as HTMLImageElement;
         const bar = box.childNodes[2] as HTMLElement;
-        const src = it.poster ? posterUrl(it.poster, 'w342') : '';
+        const src = it.poster ? imageSrc(posterUrl(it.poster, 'w342')) : '';
         (box.firstChild as HTMLElement).textContent = it.title;
         if (img.getAttribute('src') !== src) {
           // Se quita la imagen anterior antes de pedir la nueva: si no, el cartel reciclado enseña otra película.
@@ -220,7 +221,7 @@ function mountDetail(host: HTMLElement, app: AppContext): (() => void) | void {
   const eps = h('div');
   const poster = h('div', { class: 'vod-poster' }, h('div', { class: 'vod-poster-name', text: t.title }));
   if (t.poster) {
-    const img = h('img', { attrs: { alt: '', referrerpolicy: 'no-referrer', src: posterUrl(t.poster, 'w342') } });
+    const img = h('img', { attrs: { alt: '', referrerpolicy: 'no-referrer', src: imageSrc(posterUrl(t.poster, 'w342')) } });
     img.addEventListener('error', () => img.classList.add('hidden'));
     poster.appendChild(img);
   }

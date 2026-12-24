@@ -526,6 +526,12 @@ export function getNowNext(channel: GuideChannel, at?: number): Promise<NowNext>
   return p;
 }
 
+/** Programas guardados de un canal (ayer, hoy y mañana), por hora. Vacío si no tiene guía. */
+export function getChannelGuide(channel: GuideChannel): Promise<EpgProgramme[]> {
+  const id = guideIdOf(channel);
+  return id ? getEpgForChannel(id) : Promise.resolve([]);
+}
+
 /**
  * Consulta síncrona de ahora/después: devuelve el resultado si ya se sabe (sin guía para ese canal, o en la caché del
  * minuto actual) y null si hay que preguntar a la base de datos con getNowNext. Pensada para filas de lista.

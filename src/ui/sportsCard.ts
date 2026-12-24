@@ -1,4 +1,5 @@
 /** Tarjeta vertical de un partido o una prueba: estado y canal arriba, equipos en medio, competición y hora abajo. */
+import { crestUrl, leagueUrl } from '../crests';
 import { formatHm } from '../epgLogic';
 import type { HomeEvent } from '../guideData';
 import { dayLabel, sportLabel } from '../sports';
@@ -34,7 +35,13 @@ export function crestText(name: string): string {
   return (w.length === 1 ? w[0].slice(0, 3) : w[0].charAt(0) + w[1].charAt(0)).toUpperCase();
 }
 
-function crest(name: string): SVGSVGElement {
+/** Escudo del club; si no lo tenemos, uno dibujado con sus iniciales. */
+function crest(name: string, sport: string): Element {
+  const url = crestUrl(name, sport);
+  return url ? h('img', { class: 'ev-crest ev-crest-img', attrs: { src: url, alt: '', draggable: 'false' } }) : drawnCrest(name);
+}
+
+function drawnCrest(name: string): SVGSVGElement {
   let n = 0;
   for (let i = 0; i < name.length; i++) n = (n * 31 + name.charCodeAt(i)) >>> 0;
   const svg = document.createElementNS(NS, 'svg');
@@ -75,12 +82,18 @@ export function eventCard(app: AppContext, e: HomeEvent, key: string, onOpen?: (
   updateLogo(logo, ch, e.channel.logo);
   const teams = teamsOf(e.title);
   const mid = teams
-    ? h('span', { class: 'ev-mid' }, crest(teams[0]), h('span', { class: 'ev-team', text: teams[0] }), h('span', { class: 'ev-vs', text: 'vs' }), crest(teams[1]), h('span', { class: 'ev-team', text: teams[1] }))
+    ? h('span', { class: 'ev-mid' }, crest(teams[0], e.sport), h('span', { class: 'ev-team', text: teams[0] }), h('span', { class: 'ev-vs', text: 'vs' }), crest(teams[1], e.sport), h('span', { class: 'ev-team', text: teams[1] }))
     : h('span', { class: 'ev-mid' }, h('span', { class: 'ev-title', text: e.title }));
+  const comp = e.sub.split(' · ')[0] || sportLabel(e.sport);
+  const league = leagueUrl(e.sport);
+  const compEl = h('span', { class: 'ev-comp' + (league ? ' has-logo' : '') });
+  if (league) compEl.appendChild(h('img', { attrs: { src: league, alt: e.sport === 'segunda' ? comp : '', draggable: 'false' } }));
+  // El logo de Segunda ya lleva el nombre escrito.
+  if (!league || e.sport !== 'segunda') compEl.appendChild(document.createTextNode(comp));
   return h(
     'button',
     {
-      class: 'ev-card ev-' + scene(e.sport) + (live ? ' is-live' : ''),
+      class: 'ev-card ev-' + scene(e.sport) + (e.sport === 'laliga' ? ' ev-laliga' : '') + (live ? ' is-live' : ''),
       attrs: { type: 'button', 'data-focus-key': key, 'aria-label': [e.title, e.sub, pill, formatHm(e.start), ch].join(', ') },
       on: {
         click: () => {
@@ -94,7 +107,7 @@ export function eventCard(app: AppContext, e: HomeEvent, key: string, onOpen?: (
     h(
       'span',
       { class: 'ev-foot' },
-      h('span', { class: 'ev-comp', text: e.sub.split(' · ')[0] || sportLabel(e.sport) }),
+      compEl,
       h('span', null, icon('calendar'), h('b', { text: DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()] })),
       h('span', null, icon('clock'), h('b', { text: formatHm(e.start) + (e.live ? '' : ' (repetición)') })),
     ),

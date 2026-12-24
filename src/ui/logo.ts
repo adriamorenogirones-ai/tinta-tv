@@ -1,9 +1,10 @@
 /**
  * Logo de canal reciclable: <img> perezoso con iniciales de relleno.
- * Un logo http:// en página https:// prueba antes su variante https://; si falla se queda en
+ * Un logo http:// en página https:// lo descarga la app de Android (imageSrc) o, en un navegador, prueba su variante https://; si falla se queda en
  * iniciales (un solo intento, sin bucle) y la URL se recuerda como
  * fallida (caché acotada) para no volver a pedirla. Sin crossOrigin: <img> no necesita CORS.
  */
+import { isNativeApp } from '../nativeHttp';
 import { h } from './dom';
 
 interface LogoState {
@@ -59,6 +60,17 @@ export function usableLogoUrl(url: string): boolean {
 /** Variante https:// de una URL http:// (mismo host, ruta y consulta); null si ya es https o no es http. */
 export function httpsVariant(url: string): string | null {
   return /^http:\/\//i.test(url) ? 'https://' + url.slice(7) : null;
+}
+
+/** La app de Android (>= 1.2.0) descarga estos logos por su cuenta: el WebView bloquea imágenes http:// en una página https://. */
+export function nativeLogoSrc(url: string, origin: string): string {
+  return /^http:\/\//i.test(url) ? origin + '/__tinta_logo?u=' + encodeURIComponent(url) : url;
+}
+
+/** URL de una imagen de la lista (logo, carátula) según dónde se esté ejecutando la app. */
+export function imageSrc(url: string): string {
+  const https = pageIsHttps();
+  return https && isNativeApp() ? nativeLogoSrc(url, location.origin) : firstLogoSrc(url, https);
 }
 
 /**
@@ -158,7 +170,7 @@ export function updateLogo(el: HTMLElement, name: string, url: string): void {
   st.url = next;
   el.classList.remove('has-img', 'is-portrait');
   if (next) {
-    st.src = firstLogoSrc(next, pageIsHttps());
+    st.src = imageSrc(next);
     st.img.setAttribute('src', st.src);
   } else {
     st.src = '';

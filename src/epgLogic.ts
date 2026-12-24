@@ -156,3 +156,24 @@ export function indicatorText(count: number, loaded: boolean): string {
 export function minuteOf(ms: number): number {
   return Math.floor(ms / 60000);
 }
+
+export interface GuideDay {
+  /** Días respecto a hoy: -1 ayer, 0 hoy, 1 mañana. */
+  offset: number;
+  start: number;
+  items: EpgProgramme[];
+}
+
+/** Programas de un canal repartidos por día (ayer, hoy y mañana); un día sin programas no sale. El que cruza la medianoche va en los dos. */
+export function guideDays(programmes: EpgProgramme[], now: number): GuideDay[] {
+  const d = new Date(now);
+  const at = (n: number): number => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime();
+  const out: GuideDay[] = [];
+  for (let o = -1; o <= 1; o++) {
+    const start = at(o);
+    const end = at(o + 1);
+    const items = programmes.filter((p) => p.start < end && p.stop > start);
+    if (items.length > 0) out.push({ offset: o, start, items });
+  }
+  return out;
+}

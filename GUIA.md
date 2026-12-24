@@ -113,7 +113,7 @@ Con 10 listas ya no deja añadir más: borra alguna primero.
 
 Una lista grande puede traer cientos de grupos que no quieres. Quitarlos hace que la app vaya más ligera.
 
-- **Gestionar grupos** (en la pantalla de canales, o en la tarjeta de la lista activa): marca los grupos que quieres ver y pulsa **Aplicar**. Hay atajos **Mostrar todos**, **Ocultar todos menos…** y **Borrar grupos…**
+- **Gestionar grupos** (en **Listas**, en la tarjeta de la lista activa): marca los grupos que quieres ver y pulsa **Aplicar**. Hay atajos **Mostrar todos**, **Ocultar todos menos…** y **Borrar grupos…**
 - Sobre un grupo concreto: **Ocultar grupo** o **Mostrar grupo**, y **Borrar grupo…**
 - **Ocultar** es reversible: los grupos ocultos se recuperan en **Grupos ocultos**. Un grupo oculto no sale en Todos, ni en la búsqueda, ni en el reproductor.
 - **Borrar** quita los canales de verdad y **no vuelven al actualizar la lista**. Pide confirmación y deja 6 segundos para **Deshacer**.
@@ -124,6 +124,14 @@ Una lista grande puede traer cientos de grupos que no quieres. Quitarlos hace qu
 ### Qué se ve al abrir y el último canal
 
 Al abrir Tinta TV **siempre** ves la pantalla de inicio, sin que empiece ningún vídeo. En la tele, si activas en **Ajustes > Reproducción** «Al entrar en TV en directo, poner el último canal en la vista previa», al entrar en **TV en directo** la **vista previa** (la columna de la derecha) empieza con el último canal que viste y el foco queda en su fila; pulsa **OK** para verlo a pantalla completa. En el móvil no hay vista previa: ese ajuste no aparece y no se reproduce nada al abrir.
+
+### La pantalla de canales en la tele
+
+- **Izquierda:** Todos, Favoritos, Recientes, Buscar y los grupos de tu lista.
+- **Centro:** los canales, con número, logo y una estrella en los favoritos.
+- **Derecha:** el vídeo, qué dan ahora y la programación. Con las flechas llegas a los días de guía (ayer, hoy y mañana).
+- **OK** pone el canal en pequeño; **OK** otra vez, a pantalla completa. **Menú** (☰) marca el favorito. Arriba a la derecha siempre pone qué hace cada tecla.
+- El orden de los canales se cambia en **Ajustes > Pantalla**.
 
 ### Si un canal no funciona
 
@@ -385,7 +393,7 @@ Si tu tele o aparato admite **AirPlay** (un Apple TV, o muchas teles recientes),
 | En el Fire TV no encuentro mi memoria USB | El selector de archivos puede no verla. Usa **URL**, **Pegar texto**, o un enlace/QR. |
 | La lista Xtream tarda o falla al añadirla | Tinta TV usa la API del servidor (cuenta, categorías, canales) y muestra el progreso; con listas de decenas de miles de canales puede tardar un minuto o más (límite 120 s, con botón **Cancelar**). Los mensajes distinguen: servidor que no responde, usuario o contraseña incorrectos, cuenta caducada o desactivada, API bloqueada y respuesta demasiado grande. Si el servidor no tiene API, se usa la lista M3U clásica (primero HLS `.m3u8`, luego `.ts`) y se avisa. |
 | Un canal Xtream no arranca | Tinta TV importa los canales en HLS (`…/live/usuario/clave/12345.m3u8`). Si tu servidor solo ofrece `.ts`, se importa así y se avisa; al reproducir una dirección `.ts` prueba antes la `.m3u8`. Si tu servidor no la ofrece, sale «Formato no soportado o stream no disponible en este dispositivo.» |
-| Faltan logos | Los logos vienen de la lista. Si su dirección es `http://` y estás en una web https, el navegador puede no mostrarlos; o el enlace del logo ya no existe. En su lugar se ven las iniciales del canal. No afecta a la reproducción. |
+| Faltan logos | Los logos vienen de la lista. En el Fire TV hace falta la versión **1.2.0** o posterior de la app (APK) para ver los que van por `http://`, que son la mayoría. En un navegador puede que no salgan. Si el enlace ya no existe, se ven las iniciales del canal. No afecta a la reproducción |
 | Mi proveedor exige VPN | Tinta TV **no incluye VPN**. Instala la **app oficial de tu VPN en el propio aparato** (en el Fire TV, desde la tienda de Amazon si existe; en el iPhone, desde el App Store) y conéctala antes de abrir Tinta TV. |
 | El enlace dirigido dice «Este enlace es para el aparato…» | El código no es el de este aparato. No se ha cambiado nada. Mira el código en **Gestión a distancia > Este aparato** y crea otro enlace. |
 | «Lista grande: usa archivo o pegar» | El enlace de traspaso pasaría de 1.500 caracteres. Usa el archivo (camino b) o importa por archivo o pegando. |

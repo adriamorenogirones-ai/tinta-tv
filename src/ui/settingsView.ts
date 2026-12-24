@@ -15,7 +15,7 @@ import { normalizePublicUrl } from '../qrPayload';
 import { getSettings, subscribe as subscribeSettings, updateSettings } from '../settings';
 import { stepValue } from '../settingsLogic';
 import { getLists, reloadAll, subscribeState } from '../state';
-import type { FontSizeSetting, ModeSetting, Settings, ThemeSetting } from '../types';
+import type { FontSizeSetting, SortSetting, ModeSetting, Settings, ThemeSetting } from '../types';
 import { h } from './dom';
 import { confirmDialog } from './dialog';
 import { countLabel, hasPage, registerPage } from './shared';
@@ -249,10 +249,22 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
       toast('Fuente: ' + label.toLowerCase(), { duration: 1800 });
     },
   });
+  const sortSeg = createSeg<SortSetting>({
+    label: 'Orden de los canales',
+    key: 'sort',
+    options: [
+      { value: 'name', label: 'Nombre' },
+      { value: 'group', label: 'Grupo' },
+      { value: 'recent', label: 'Último visto' },
+    ],
+    get: () => getSettings().sort,
+    set: (v) => updateSettings({ sort: v }),
+  });
   const screenPanel = panel(
     'Pantalla',
     row('Tema', 'Alto contraste: negro puro, texto blanco y bordes marcados.', () => add(themeSeg)),
     row('Tamaño del texto', '', () => add(fontSeg)),
+    row('Orden de los canales', '', () => add(sortSeg)),
   );
 
   /* ---- reproducción ---- */

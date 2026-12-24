@@ -30,6 +30,16 @@ class TintaWebViewClient extends BridgeWebViewClient {
         this.startUrl = startUrl;
     }
 
+    /** Logos http:// de la lista: ver LogoProxy. Se llama fuera del hilo principal, así que puede descargar. */
+    @Override
+    public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+        Uri u = request.getUrl();
+        if (u != null && LogoProxy.PATH.equals(u.getPath()) && host.equalsIgnoreCase(u.getHost()) && "GET".equals(request.getMethod())) {
+            return LogoProxy.load(activity.getApplicationContext(), u.getQueryParameter("u"));
+        }
+        return super.shouldInterceptRequest(view, request);
+    }
+
     /**
      * Firma antigua: en Android 6+ solo se invoca para el marco principal (la implementación por defecto del método nuevo
      * la llama, y BridgeWebViewClient llama a super); en Android 5.1 (Fire OS 5) se invoca también para subrecursos, de ahí la

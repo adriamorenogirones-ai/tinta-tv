@@ -1,9 +1,9 @@
 /**
  * «TV en directo»: pantalla de canales en tres columnas, sin scroll de página.
- *   1. Categorías (casilla «Buscar en categorías», Todos, Favoritos, Recientes y los grupos con su número de canales).
- *   2. Canales de la categoría elegida (lista virtual): logo, «número · nombre» y «Ahora: <programa>» de la guía.
- *   3. Vista previa: recuadro 16:9 con el vídeo y, debajo, la guía del canal enfocado.
- * Arriba, una cabecera fina con la marca, la lista activa, los accesos a Buscar / Listas / Ajustes y la hora.
+ *   1. Categorías: Todos, Favoritos, Recientes, Buscar y los grupos, cada una con su número de canales.
+ *   2. Canales de la categoría elegida (lista virtual): número, logo, nombre y marca de favorito.
+ *   3. Arriba, qué hace cada tecla en ese momento; debajo la vista previa, el canal enfocado con lo que da ahora y su
+ *      programación, y a la derecha la fecha, la hora y los días de guía disponibles.
  *
  * Mando: ← → cambian de columna, ↑ ↓ se mueven dentro de ella. Al enfocar una categoría (parada de ~0,2 s) la columna
  * central se filtra sola; Intro o → en una categoría pasan a sus canales. Intro en un canal lo reproduce en la VISTA
@@ -13,7 +13,7 @@
  * cambia hasta pulsar Intro. Menú marca/desmarca el favorito o abre las acciones de un grupo. Atrás vuelve al inicio
  * (y para la vista previa); antes cierra la vista de grupos ocultos o borra el texto de la casilla de categorías.
  */
-import type { Channel, PlayerState, SortSetting } from '../types';
+import type { Channel, EpgProgramme, PlayerState } from '../types';
 import { mapKey, pickNeighbor } from '../nav';
 import { createPlayer } from '../player';
 import { versionCount } from '../versionStore';
@@ -24,9 +24,9 @@ import type { VersionGuard } from './versionGuard';
 import { openVersions } from './versionsView';
 import type { Player } from '../player';
 import { getSettings } from '../settings';
-import { getNowNext, subscribeEpg } from '../epg';
-import { formatRange, progressFraction } from '../epgLogic';
-import type { NowNext } from '../epgLogic';
+import { getChannelGuide, subscribeEpg } from '../epg';
+import { findNowNext, formatHm, formatRange, guideDays, progressFraction } from '../epgLogic';
+import type { GuideDay } from '../epgLogic';
 import { filterCategories } from '../tvLogic';
 import { AUTOPLAY_MESSAGE } from '../playerLogic';
 import {
@@ -37,6 +37,7 @@ import {
   getGroups,
   getHiddenGroups,
   getLastChannel,
+  getListOrderChannels,
   getRecentChannels,
   getSort,
   isCurrentChannel,
@@ -45,13 +46,10 @@ import {
   loadHiddenGroupChannels,
   recordPlayed,
   searchChannels,
-  setSort,
   subscribeState,
   toggleFavorite,
 } from '../state';
 import { clear, h, icon } from './dom';
-import { brandWordmark } from './brand';
-import type { IconName } from './dom';
 import { createLogo, updateLogo } from './logo';
 import { hasToastAction } from './toast';
 import { createVirtualList } from './virtualList';
@@ -59,27 +57,25 @@ import type { VirtualList, VirtualRenderer } from './virtualList';
 import {
   channelOfRow,
   channelsLabel,
-  createTvChannelRenderer,
+  createLiveRowRenderer,
   emptyState,
   formatClock,
   formatInt,
   groupLabel,
-  hasPage,
   registerKeyHook,
   remPitch,
 } from './shared';
 import type { AppContext, EngineLoan, Shell } from './shared';
-import { createNowLines } from './nowLines';
+import { openProgramme } from './programme';
 import type { LiveSection } from './tvHome';
 import { openImportPage } from './importView';
-import { createSortBar } from './sortBar';
-import { createGroupToolbar, openGroupActions, openGroupsManager } from './groupsView';
+import { openGroupActions, openGroupsManager } from './groupsView';
 
 type Section = 'all' | 'favorites' | 'recents' | 'group' | 'search';
 
 /** Entrada de la columna de categorías. */
 interface CatItem {
-  kind: 'all' | 'favorites' | 'recents' | 'group';
+  kind: 'all' | 'favorites' | 'recents' | 'search' | 'group';
   /** Valor real de Channel.group para `kind === 'group'` ('' = sin grupo). */
   name: string;
   label: string;
@@ -87,12 +83,15 @@ interface CatItem {
 }
 
 /** Altura de paso (fila + aire para el foco) en rem: la interfaz escala con el viewport, no hay píxeles fijos. */
-const CHAN_PITCH_REM = 3.2;
-const CAT_PITCH_REM = 2.4;
+const CHAN_PITCH_REM = 2.95;
+const CAT_PITCH_REM = 2.6;
+/** Con más grupos que esto sale la casilla para filtrarlos. */
+const MANY_GROUPS = 30;
 const SEARCH_DEBOUNCE = 200;
 const SELECT_DELAY = 200;
 const DETAIL_DELAY = 70;
 const CLOCK_MS = 15000;
+const DAY_NAMES = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 
 function isMenuKey(ev: KeyboardEvent): boolean {
   return ev.key === 'ContextMenu' || ev.key === 'Menu' || (ev.keyCode === 82 && ev.key !== 'r' && ev.key !== 'R');
@@ -147,61 +146,30 @@ export function createTvLive(app: AppContext): LiveView {
   let pv: Preview | null = null;
   let pvList: Channel[] = [];
   let pvActiveId = (getActiveList() || { id: '' }).id;
-  const nowLines = createNowLines();
-
-  /* ---------------- cabecera ---------------- */
-  const listName = h('span', { class: 'tv-listname' });
-  const clock = h('span', { class: 'tv-clock' });
-  const headBtns: { [id: string]: HTMLButtonElement } = {};
-  const head = h(
-    'header',
-    { class: 'tv-head', attrs: { 'data-focus-zone': 'head' } },
-    h('div', { class: 'tv-brand' }, brandWordmark(18)),
-    listName,
-  );
-  const headTools = h('div', { class: 'tv-headtools' });
-  const headDefs: Array<{ id: 'search' | 'lists' | 'settings'; label: string; icon: IconName }> = [{ id: 'search', label: 'Buscar', icon: 'search' }, { id: 'lists', label: 'Listas', icon: 'list' }];
-  if (hasPage('settings')) headDefs.push({ id: 'settings', label: 'Ajustes', icon: 'settings' });
-  for (let i = 0; i < headDefs.length; i++) {
-    const d = headDefs[i];
-    const b = h(
-      'button',
-      { class: 'tv-hbtn', attrs: { type: 'button', 'data-focus-key': 'head:' + d.id }, on: { click: () => onHead(d.id) } },
-      icon(d.icon, { size: 16 }),
-      h('span', { class: 'tv-hbtn-label', text: d.label }),
-    );
-    headBtns[d.id] = b;
-    headTools.appendChild(b);
-  }
-  head.appendChild(headTools);
-  head.appendChild(clock);
 
   /* ---------------- columna 1: categorías ---------------- */
   const catEl = h('div', { class: 'tv-catlist', attrs: { 'aria-label': 'Categorías' } });
-  const catTitle = h('h2', { class: 'tv-coltitle' });
-  const groupTools = createGroupToolbar({ keyPrefix: 'tv-gt', compact: true, onOpenHidden: () => openHiddenView(), onLeaveHidden: () => leaveHiddenView() });
+  const title = h('h1', { class: 'tv-h1' });
+  const sub = h('p', { class: 'tv-sub muted' });
+  const titleBox = h('div', { class: 'tv-title' }, icon('apps', { size: 24 }), h('div', { class: 'tv-titletext' }, title, sub));
   const catSearch = h('input', {
     class: 'input',
     attrs: { type: 'text', placeholder: 'Buscar en categorías', 'aria-label': 'Buscar en categorías', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', 'data-focus-key': 'cat-search' },
   });
   const catSearchBox = h('div', { class: 'tv-catsearch' }, catSearch);
   const catNone = h('p', { class: 'tv-catnone muted hidden', text: 'Ninguna categoría coincide.' });
-  const catsCol = h('nav', { class: 'tv-cats', attrs: { 'data-focus-zone': 'cats', 'aria-label': 'Categorías' } }, catSearchBox, catTitle, groupTools.el, catEl, catNone);
+  const catsCol = h('nav', { class: 'tv-cats', attrs: { 'data-focus-zone': 'cats', 'aria-label': 'Categorías' } }, titleBox, catSearchBox, catEl, catNone);
 
   /* ---------------- columna 2: canales ---------------- */
-  const title = h('h1', { class: 'tv-h1' });
-  const sub = h('p', { class: 'tv-sub muted' });
-  const titleBox = h('div', { class: 'tv-title' }, title, sub);
   const searchInput = h('input', {
     class: 'input',
     attrs: { type: 'text', placeholder: 'Buscar por nombre o grupo…', 'aria-label': 'Buscar canales', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', 'data-focus-key': 'search-input' },
   });
   const searchBox = h('div', { class: 'tv-search hidden' }, searchInput);
-  const sortBar = createSortBar({ get: getSort, set: (m: SortSetting) => setSort(m), keyPrefix: 'tv-sort' });
   const chEl = h('div', { class: 'tv-list hidden', attrs: { 'aria-label': 'Canales' } });
   const emptyHost = h('div', { class: 'tv-empty hidden' });
   const stage = h('div', { class: 'tv-stage' }, chEl, emptyHost);
-  const chansCol = h('main', { class: 'tv-chans', attrs: { 'data-focus-zone': 'chans' } }, titleBox, searchBox, sortBar.el, stage);
+  const chansCol = h('main', { class: 'tv-chans', attrs: { 'data-focus-zone': 'chans' } }, searchBox, stage);
 
   /* ---------------- columna 3: vista previa + detalle ---------------- */
   const pvStatus = h('div', { class: 'tv-pv-status hidden', attrs: { role: 'status' } });
@@ -214,46 +182,39 @@ export function createTvLive(app: AppContext): LiveView {
     pvStatus,
     pvLabel,
   );
+  const dNum = h('span', { class: 'tv-d-num' });
   const dLogo = createLogo('tv-d-logo');
   const dName = h('h2', { class: 'tv-d-name' });
-  const dGroup = h('p', { class: 'tv-d-group' });
-  const dNowTitle = h('div', { class: 'tv-d-ptitle' });
-  const dNowTime = h('div', { class: 'tv-d-ptime muted' });
-  const dBar = h('div', { class: 'tv-d-bar' });
+  const progLine = (): { el: HTMLElement; time: HTMLElement; title: HTMLElement } => {
+    const time = h('span', { class: 'tv-d-time' });
+    const t = h('span', { class: 'tv-d-ptitle' });
+    return { el: h('div', { class: 'tv-d-prog' }, time, t), time, title: t };
+  };
+  const dNow = progLine();
+  const dNext = progLine();
   const dBarFill = h('div', { class: 'tv-d-barfill' });
-  dBar.appendChild(dBarFill);
-  const dNextTitle = h('div', { class: 'tv-d-ptitle' });
-  const dNextTime = h('div', { class: 'tv-d-ptime muted' });
-  const dNow = h('div', { class: 'tv-d-prog' }, h('div', { class: 'tv-d-k', text: 'Ahora' }), dNowTitle, dNowTime, dBar);
-  const dNext = h('div', { class: 'tv-d-prog' }, h('div', { class: 'tv-d-k', text: 'Siguiente' }), dNextTitle, dNextTime);
-  const dNoGuide = h('div', { class: 'tv-d-noguide muted', text: 'Sin guía para este canal' });
-  const dEpg = h('div', { class: 'tv-d-epg' }, dNow, dNext, dNoGuide);
-  const favStarOff = icon('starOutline', { size: 16, class: 'fav-off' });
-  const favStarOn = icon('star', { size: 16, class: 'fav-on-ic' });
-  const favLabel = h('span', { text: 'Añadir a favoritos' });
+  const dBar = h('div', { class: 'tv-d-bar' }, dBarFill);
   const favBtn = h(
     'button',
-    { class: 'btn tv-d-fav', attrs: { type: 'button', 'data-focus-key': 'tv-d-fav' }, on: { click: () => (detailCh ? toggleFavorite(detailCh) : undefined) } },
-    favStarOff,
-    favStarOn,
-    favLabel,
+    { class: 'tv-d-btn', attrs: { type: 'button', 'data-focus-key': 'tv-d-fav' }, on: { click: () => (detailCh ? toggleFavorite(detailCh) : undefined) } },
+    icon('starOutline', { size: 20, class: 'fav-off' }),
+    icon('star', { size: 20, class: 'fav-on-ic' }),
   );
   const verLabel = h('span');
-  const verBtn = h('button', { class: 'btn tv-d-fav hidden', attrs: { type: 'button', 'data-focus-key': 'tv-d-ver' }, on: { click: () => showVersions() } }, icon('layers', { size: 16 }), verLabel);
-  const dBody = h(
-    'div',
-    { class: 'tv-d-body hidden' },
-    h('div', { class: 'tv-d-top' }, dLogo, h('div', { class: 'tv-d-id' }, dName, dGroup)),
-    dEpg,
-    favBtn,
-    verBtn,
-  );
-  const dEmpty = h('p', { class: 'tv-d-empty muted', text: 'Elige un canal para ver sus detalles.' });
-  const detailCol = h('aside', { class: 'tv-detail', attrs: { 'data-focus-zone': 'detail', 'aria-label': 'Vista previa y detalle del canal' } }, pvBox, dBody, dEmpty);
+  const verBtn = h('button', { class: 'tv-d-btn hidden', attrs: { type: 'button', 'data-focus-key': 'tv-d-ver' }, on: { click: () => showVersions() } }, icon('layers', { size: 20 }), verLabel);
+  const dInfo = h('div', { class: 'tv-d-info hidden' }, dNum, dLogo, h('div', { class: 'tv-d-id' }, dName, dNow.el, dNext.el, dBar), h('div', { class: 'tv-d-btns' }, favBtn, verBtn));
+  const dNoGuide = h('p', { class: 'tv-d-noguide muted hidden', text: 'Sin guía para este canal' });
+  const progList = h('div', { class: 'tv-progs', attrs: { 'aria-label': 'Programación' } });
+  const mainCol = h('div', { class: 'tv-d-main' }, pvBox, dInfo, dNoGuide, progList);
 
-  const foot = h('footer', { class: 'tv-foot muted', attrs: { role: 'note' } });
-  const cols = h('div', { class: 'tv-cols' }, catsCol, chansCol, detailCol);
-  const el = h('div', { class: 'tv-layout' }, head, cols, foot);
+  const dateEl = h('div', { class: 'tv-date' });
+  const clock = h('div', { class: 'tv-clock' });
+  const daysEl = h('div', { class: 'tv-days', attrs: { 'aria-label': 'Días de guía' } });
+  const sideCol = h('div', { class: 'tv-d-side' }, h('div', { class: 'tv-when' }, dateEl, clock), daysEl);
+
+  const legend = h('div', { class: 'tv-legend', attrs: { role: 'note' } });
+  const detailCol = h('aside', { class: 'tv-detail', attrs: { 'data-focus-zone': 'detail', 'aria-label': 'Vista previa y programación del canal' } }, legend, h('div', { class: 'tv-d-cols' }, mainCol, sideCol));
+  const el = h('div', { class: 'tv-layout' }, catsCol, chansCol, detailCol);
 
   /* ---------------- listas virtuales ---------------- */
   const catRenderer: VirtualRenderer<CatItem> = {
@@ -261,14 +222,13 @@ export function createTvLive(app: AppContext): LiveView {
       return h(
         'div',
         { class: 'row row-cat', attrs: { role: 'button' } },
-        h('span', { class: 'row-cat-icon' }, icon('tv', { size: 16, class: 'ci ci-all' }), icon('star', { size: 16, class: 'ci ci-favorites' }), icon('history', { size: 16, class: 'ci ci-recents' }), icon('folder', { size: 16, class: 'ci ci-group' })),
         h('div', { class: 'row-body' }, h('div', { class: 'row-title' })),
         h('span', { class: 'row-count' }),
       );
     },
     update(row: HTMLElement, c: CatItem): void {
       row.setAttribute('data-kind', c.kind);
-      const t = (row.firstChild as HTMLElement).nextSibling as HTMLElement;
+      const t = row.firstChild as HTMLElement;
       const label = t.firstChild as HTMLElement;
       if (label.textContent !== c.label) label.textContent = c.label;
       const n = formatInt(c.count);
@@ -288,7 +248,7 @@ export function createTvLive(app: AppContext): LiveView {
   });
   const chVl: VirtualList<Channel> = createVirtualList<Channel>(chEl, {
     rowHeight: remPitch(CHAN_PITCH_REM),
-    renderer: createTvChannelRenderer({ isFavorite, isCurrent: isCurrentChannel, nowLine: (ch, set) => nowLines.line(ch, set) }),
+    renderer: createLiveRowRenderer({ isFavorite, isCurrent: isCurrentChannel }),
     onActivate: (_i, ch) => onChannelOk(ch),
   });
 
@@ -315,20 +275,34 @@ export function createTvLive(app: AppContext): LiveView {
     }
   }
 
+  let orderOf: Channel[] | null = null;
+  let groupPos: { [name: string]: number } = Object.create(null);
+  /** Los grupos, en el orden en que los trae el proveedor. */
+  function inListOrder<T extends { name: string }>(gs: T[]): T[] {
+    const all = getListOrderChannels();
+    if (all !== orderOf) {
+      orderOf = all;
+      groupPos = Object.create(null);
+      for (let i = 0; i < all.length; i++) if (groupPos[all[i].group] === undefined) groupPos[all[i].group] = i;
+    }
+    const pos = (g: T): number => (groupPos[g.name] === undefined ? Infinity : groupPos[g.name]);
+    return gs.slice().sort((a, b) => (pos(a) === pos(b) ? 0 : pos(a) - pos(b)));
+  }
+
   function buildCats(): CatItem[] {
     const out: CatItem[] = [];
     if (!hiddenView) {
       out.push({ kind: 'all', name: '', label: 'Todos', count: getAllChannels().length });
       out.push({ kind: 'favorites', name: '', label: 'Favoritos', count: getFavoriteChannels().length });
       out.push({ kind: 'recents', name: '', label: 'Recientes', count: getRecentChannels().length });
+      out.push({ kind: 'search', name: '', label: 'Buscar', count: results.length });
     }
-    const gs = hiddenView ? getHiddenGroups() : getGroups();
+    const gs = inListOrder(hiddenView ? getHiddenGroups() : getGroups());
     for (let i = 0; i < gs.length; i++) out.push({ kind: 'group', name: gs[i].name, label: groupLabel(gs[i].name), count: gs[i].count });
     return filterCategories(out, catQuery);
   }
 
   function isSelected(c: CatItem): boolean {
-    if (section === 'search') return false;
     if (c.kind === 'group') return section === 'group' && group === c.name;
     return section === c.kind;
   }
@@ -367,6 +341,10 @@ export function createTvLive(app: AppContext): LiveView {
   /** Pasa de las categorías a sus canales (o al botón del estado vacío). */
   function enterChannels(): void {
     flushSelect();
+    if (section === 'search') {
+      searchInput.focus();
+      return;
+    }
     if (!chEl.classList.contains('hidden') && chVl.getItems().length) {
       const i = Math.min(Math.max(0, lastChanIdx), chVl.getItems().length - 1);
       chVl.focusIndex(i);
@@ -379,40 +357,28 @@ export function createTvLive(app: AppContext): LiveView {
   }
 
   /* ---------------- render ---------------- */
-  function renderHeader(): void {
-    const l = getActiveList();
-    listName.textContent = l ? l.name + ' · ' + channelsLabel(getAllChannels().length) : 'Sin lista';
-    for (const id in headBtns) {
-      const on = id === 'search' && section === 'search';
-      headBtns[id].classList.toggle('is-active', on);
-      if (on) headBtns[id].setAttribute('aria-current', 'page');
-      else headBtns[id].removeAttribute('aria-current');
-    }
-  }
-
   function renderClock(): void {
-    const t = formatClock(new Date());
-    if (clock.textContent !== t) clock.textContent = t;
-  }
-
-  function countGroups(): string {
-    const n = hiddenView ? getHiddenGroups().length : getGroups().length;
-    return n + (n === 1 ? ' grupo' : ' grupos');
+    const d = new Date();
+    const t = formatClock(d);
+    if (clock.textContent === t) return;
+    clock.textContent = t;
+    const two = (n: number): string => (n < 10 ? '0' : '') + n;
+    dateEl.textContent = two(d.getDate()) + '/' + two(d.getMonth() + 1) + '/' + d.getFullYear();
+    paintNow();
   }
 
   function sectionTitle(): { t: string; s: string } {
-    const total = getAllChannels().length;
     switch (section) {
       case 'group':
-        return { t: group === '' && hiddenView ? 'Grupos ocultos' : groupLabel(group), s: (hiddenView ? 'Grupo oculto · ' : 'Grupo · ') + channelsLabel(currentList().length) };
+        return { t: groupLabel(group), s: hiddenView ? 'Grupos ocultos' : '' };
       case 'favorites':
-        return { t: 'Favoritos', s: channelsLabel(getFavoriteChannels().length) };
+        return { t: 'Favoritos', s: '' };
       case 'recents':
-        return { t: 'Recientes', s: channelsLabel(getRecentChannels().length) + ' · últimos vistos primero' };
+        return { t: 'Recientes', s: '' };
       case 'search':
-        return { t: 'Buscar', s: query.trim() ? (results.length === 1 ? '1 canal encontrado' : formatInt(results.length) + ' canales encontrados') : 'Nombre o grupo, sin importar acentos' };
+        return { t: 'Buscar', s: '' };
       default:
-        return { t: 'Todos los canales', s: channelsLabel(total) };
+        return { t: 'Todos', s: '' };
     }
   }
 
@@ -420,11 +386,11 @@ export function createTvLive(app: AppContext): LiveView {
     const t = sectionTitle();
     title.textContent = t.t;
     sub.textContent = t.s;
+    sub.classList.toggle('hidden', t.s === '');
   }
 
   function renderCats(keepScroll: boolean): void {
-    catTitle.textContent = hiddenView ? 'Grupos ocultos · ' + countGroups() : 'Categorías · ' + countGroups();
-    groupTools.update(hiddenView);
+    catSearchBox.classList.toggle('hidden', catQuery === '' && (hiddenView ? getHiddenGroups() : getGroups()).length <= MANY_GROUPS);
     const cats = buildCats();
     catVl.setItems(cats, { keepScroll });
     catVl.refresh();
@@ -464,23 +430,14 @@ export function createTvLive(app: AppContext): LiveView {
     }
   }
 
-  /** Orden: solo donde la lista de canales se ordena (no en Recientes). */
-  function renderSort(): void {
-    const show = section === 'all' || section === 'group' || section === 'favorites' || (section === 'search' && query.trim() !== '');
-    sortBar.el.classList.toggle('hidden', !show);
-    sortBar.update();
-  }
-
   function renderCenter(keepScroll: boolean): void {
     renderTitle();
     searchBox.classList.toggle('hidden', section !== 'search');
-    renderSort();
     renderBody(keepScroll);
   }
 
   function render(keepScroll: boolean): void {
     if (destroyed) return;
-    renderHeader();
     renderCats(keepScroll);
     lastAll = getAllChannels();
     renderCenter(keepScroll);
@@ -498,77 +455,160 @@ export function createTvLive(app: AppContext): LiveView {
 
   function paintFav(): void {
     const fav = !!detailCh && isFavorite(detailCh);
-    favLabel.textContent = fav ? 'Quitar de favoritos' : 'Añadir a favoritos';
     favBtn.classList.toggle('is-fav', fav);
     favBtn.setAttribute('aria-pressed', fav ? 'true' : 'false');
-  }
-
-  function paintEpg(nn: NowNext): void {
-    const now = Date.now();
-    const has = !!(nn.now || nn.next);
-    dNoGuide.classList.toggle('hidden', has);
-    dNow.classList.toggle('hidden', !nn.now);
-    dNext.classList.toggle('hidden', !nn.next);
-    if (nn.now) {
-      dNowTitle.textContent = nn.now.title;
-      dNowTime.textContent = formatRange(nn.now.start, nn.now.stop);
-      dBarFill.style.width = Math.round(progressFraction(nn.now, now) * 100) + '%';
-    }
-    if (nn.next) {
-      dNextTitle.textContent = nn.next.title;
-      dNextTime.textContent = formatRange(nn.next.start, nn.next.stop);
-    }
+    favBtn.setAttribute('aria-label', fav ? 'Quitar de favoritos' : 'Añadir a favoritos');
+    refreshLegend();
   }
 
   function setDetail(ch: Channel | null): void {
     const same = ch === detailCh;
     detailCh = ch;
-    dBody.classList.toggle('hidden', !ch);
-    dEmpty.classList.toggle('hidden', !!ch);
+    dInfo.classList.toggle('hidden', !ch);
+    updatePvLabel();
     if (!ch) {
       detailToken++;
-      hideEpg();
+      showGuide([], false);
       return;
     }
     const nv = versionCount(ch);
     verBtn.classList.toggle('hidden', nv < 2);
-    verLabel.textContent = 'Versiones (' + nv + ')';
+    verLabel.textContent = String(nv);
+    verBtn.setAttribute('aria-label', 'Versiones de este canal: ' + nv);
+    const i = chVl.getItems().indexOf(ch);
+    dNum.textContent = i >= 0 ? String(i + 1) : '';
     paintFav();
-    if (same && dName.textContent === ch.name) {
-      loadEpg(ch);
-      return;
+    if (!same || dName.textContent !== ch.name) {
+      updateLogo(dLogo, ch.name, ch.logo);
+      dName.textContent = ch.name;
+      showGuide([], false);
     }
-    updateLogo(dLogo, ch.name, ch.logo);
-    dName.textContent = ch.name;
-    dGroup.textContent = groupLabel(ch.group);
-    hideEpg();
-    loadEpg(ch);
+    loadGuide(ch);
   }
 
-  function hideEpg(): void {
-    dNow.classList.add('hidden');
-    dNext.classList.add('hidden');
-    dNoGuide.classList.add('hidden');
-  }
+  /* ---- guía del canal enfocado ---- */
+  let programmes: EpgProgramme[] = [];
+  let days: GuideDay[] = [];
+  let day = 0;
 
-  function loadEpg(ch: Channel): void {
+  function loadGuide(ch: Channel): void {
     const tok = ++detailToken;
-    getNowNext(ch).then(
-      (nn) => {
+    getChannelGuide(ch).then(
+      (list) => {
         if (destroyed || tok !== detailToken || detailCh !== ch) return;
-        paintEpg(nn);
+        // Volver al mismo canal (favorito, actualización) no debe rehacer la lista ni quitar el foco.
+        if (list.length > 0 && list.length === programmes.length && list[0].start === programmes[0].start && list[0].channelId === programmes[0].channelId) paintNow();
+        else showGuide(list, true);
       },
       () => {
-        if (!destroyed && tok === detailToken) {
-          hideEpg();
-          dNoGuide.classList.remove('hidden');
-        }
+        if (!destroyed && tok === detailToken) showGuide([], true);
       },
     );
   }
 
+  function showGuide(list: EpgProgramme[], loaded: boolean): void {
+    programmes = list;
+    days = guideDays(list, Date.now());
+    day = days.length === 0 || days.some((d) => d.offset === 0) ? 0 : days[days.length - 1].offset;
+    dNoGuide.classList.toggle('hidden', !loaded || !detailCh || list.length > 0);
+    clear(daysEl);
+    if (days.length > 0) daysEl.appendChild(h('div', { class: 'tv-days-title', text: 'Días de guía' }));
+    days.forEach((d) => {
+      const dt = new Date(d.start);
+      const word = d.offset === 0 ? 'Hoy' : d.offset < 0 ? 'Ayer' : 'Mañana';
+      daysEl.appendChild(
+        h(
+          'button',
+          { class: 'tv-day', attrs: { type: 'button', 'data-day': String(d.offset), 'data-focus-key': 'tv-day:' + d.offset }, on: { focus: () => pickDay(d.offset), click: () => focusProgramme() } },
+          h('b', { text: word }),
+          h('span', { text: dt.getDate() + ' ' + DAY_NAMES[dt.getDay()] }),
+        ),
+      );
+    });
+    renderDay();
+  }
+
+  function pickDay(offset: number): void {
+    if (offset === day) return;
+    day = offset;
+    renderDay();
+  }
+
+  function renderDay(): void {
+    clear(progList);
+    const cur = days.filter((d) => d.offset === day)[0];
+    const all = daysEl.querySelectorAll('.tv-day');
+    for (let i = 0; i < all.length; i++) all[i].classList.toggle('is-active', all[i].getAttribute('data-day') === String(day));
+    if (cur) {
+      cur.items.forEach((p) =>
+        progList.appendChild(
+          h(
+            'button',
+            { class: 'tv-prog', attrs: { type: 'button', 'data-start': String(p.start), 'data-stop': String(p.stop) }, on: { click: () => onProgramme(p) } },
+            h('i', { class: 'tv-prog-dot' }),
+            h('span', { class: 'tv-prog-title', text: p.title }),
+            h('span', { class: 'tv-prog-time', text: formatRange(p.start, p.stop) }),
+          ),
+        ),
+      );
+    }
+    paintNow();
+    // El programa en emisión queda el segundo, con el anterior a la vista.
+    const on = progList.querySelector('.is-now') as HTMLElement | null;
+    const prev = on && (on.previousSibling as HTMLElement | null);
+    progList.scrollTop = on ? (prev || on).offsetTop : 0;
+  }
+
+  /** Marca lo que se emite ahora (al cargar y cada minuto). */
+  function paintNow(): void {
+    const now = Date.now();
+    const nn = findNowNext(programmes, now);
+    const line = (l: { el: HTMLElement; time: HTMLElement; title: HTMLElement }, p: EpgProgramme | null): void => {
+      l.el.classList.toggle('hidden', !p);
+      if (!p) return;
+      l.time.textContent = formatHm(p.start);
+      l.title.textContent = p.title;
+    };
+    line(dNow, nn.now);
+    line(dNext, nn.next);
+    dBar.classList.toggle('hidden', !nn.now);
+    if (nn.now) dBarFill.style.width = Math.round(progressFraction(nn.now, now) * 100) + '%';
+    const rows = progList.children;
+    for (let i = 0; i < rows.length; i++) {
+      const stop = Number(rows[i].getAttribute('data-stop'));
+      rows[i].classList.toggle('is-now', Number(rows[i].getAttribute('data-start')) <= now && now < stop);
+      rows[i].classList.toggle('is-past', stop <= now);
+    }
+  }
+
+  function focusProgramme(): boolean {
+    const p = (progList.querySelector('.is-now') || progList.firstChild) as HTMLElement | null;
+    if (!p) return false;
+    p.focus();
+    return true;
+  }
+
+  function onProgramme(p: EpgProgramme): void {
+    const ch = detailCh;
+    if (!ch) return;
+    const now = Date.now();
+    if (p.start <= now && now < p.stop) {
+      onChannelOk(ch);
+      return;
+    }
+    // Si desde la ficha se pone el canal, antes se para la vista previa: solo hay un motor de vídeo.
+    const go: AppContext = {
+      ...app,
+      openChannel: (c, list, back, loan) => {
+        stopPreview();
+        app.openChannel(c, list, back, loan);
+      },
+    };
+    openProgramme(go, { title: p.title, desc: p.desc, start: p.start, stop: p.stop, channel: ch });
+  }
+
   const unsubEpg = subscribeEpg(() => {
-    if (!destroyed && detailCh) loadEpg(detailCh);
+    if (!destroyed && detailCh) loadGuide(detailCh);
   });
 
   /* ---------------- estados vacíos (siempre con salida) ---------------- */
@@ -605,7 +645,7 @@ export function createTvLive(app: AppContext): LiveView {
     return emptyState({
       icon: 'starOutline',
       title: 'Aún no tienes favoritos',
-      text: 'Elige un canal, pulsa → y OK en «Añadir a favoritos» (o la tecla Menú).',
+      text: 'Elige un canal, pulsa la tecla Menú del mando (☰) y aparecerá aquí.',
       actions: [{ label: 'Ver todos los canales', primary: true, autofocus: true, onClick: showAll }],
     });
   }
@@ -685,7 +725,6 @@ export function createTvLive(app: AppContext): LiveView {
     }
     const i = selectedCatIndex();
     if (i >= 0) lastCat = i;
-    renderHeader();
     catVl.invalidate();
     renderCenter(false);
   }
@@ -697,7 +736,6 @@ export function createTvLive(app: AppContext): LiveView {
     section = 'all';
     group = '';
     lastCat = 0;
-    renderHeader();
     renderCats(false);
     applyCat({ kind: 'group', name: hs[0].name, label: groupLabel(hs[0].name), count: hs[0].count });
     catVl.focusIndex(0);
@@ -720,23 +758,8 @@ export function createTvLive(app: AppContext): LiveView {
     });
   }
 
-  function onHead(id: 'search' | 'lists' | 'settings'): void {
-    if (id === 'lists') {
-      openPageStop('lists');
-      return;
-    }
-    if (id === 'settings') {
-      openPageStop('settings');
-      return;
-    }
-    const i = selectedCatIndex();
-    if (i >= 0) lastCat = i;
-    section = 'search';
-    group = '';
-    hiddenChannels = [];
-    renderHeader();
-    catVl.invalidate();
-    renderCenter(false);
+  function openSearch(): void {
+    applyCat({ kind: 'search', name: '', label: 'Buscar', count: 0 });
     searchInput.focus();
   }
 
@@ -744,8 +767,7 @@ export function createTvLive(app: AppContext): LiveView {
     query = q;
     results = q.trim() ? searchChannels(q) : [];
     if (section === 'search') {
-      renderTitle();
-      renderSort();
+      renderCats(true);
       renderBody(false);
     }
   }
@@ -760,32 +782,68 @@ export function createTvLive(app: AppContext): LiveView {
   searchInput.addEventListener('input', onSearchInput);
 
   /* ---------------- foco: filtro por categoría, detalle y ayuda ---------------- */
-  function footText(target: HTMLElement | null): string {
-    if (target && catsCol.contains(target)) {
-      return target === catSearch
-        ? 'Escribe para filtrar las categorías · ↓ ver la lista · Atrás: borrar o ir al inicio'
-        : '→ u OK: ver los canales · Menú: ocultar o borrar el grupo · Atrás: inicio';
+  /** Qué hace cada tecla según dónde está el foco. */
+  function keysFor(t: HTMLElement | null): Array<[string, string]> {
+    const back: [string, string] = ['Atrás', 'Inicio'];
+    if (t && catsCol.contains(t)) {
+      const i = catVl.indexOfNode(t);
+      const items = catVl.getItems();
+      const isGroup = i >= 0 && i < items.length && items[i].kind === 'group';
+      const ok: [string, string] = ['OK', t === catSearch ? 'Escribir' : 'Ver canales'];
+      return isGroup ? [ok, ['Menú', 'Ocultar grupo'], back] : [ok, back];
     }
-    if (target && target === pvBox) return 'OK: pantalla completa · ← canales · ↓ favorito · Atrás: inicio';
-    if (target && detailCol.contains(target)) return '← canales · OK: marcar o quitar el favorito · Atrás: inicio';
-    if (target && chansCol.contains(target)) {
-      const ch = chEl.contains(target) ? channelOfRow(target) : null;
-      if (ch && previewShows(ch)) return 'OK: pantalla completa · → vista previa · Menú: favorito · Atrás: inicio';
-      return 'OK: vista previa · OK otra vez: pantalla completa · Menú: favorito · Atrás: inicio';
+    if (t && chEl.contains(t)) {
+      const ch = channelOfRow(t);
+      return [
+        ['OK', ch && previewShows(ch) ? 'Pantalla completa' : 'Ver'],
+        ['Menú', ch && isFavorite(ch) ? 'Quitar favorito' : 'Favorito'],
+        back,
+      ];
     }
-    return '← → columnas · ↑ ↓ moverse · OK: elegir · Atrás: inicio';
+    if (t === pvBox) return [['OK', 'Pantalla completa'], back];
+    if (t === favBtn) return [['OK', detailCh && isFavorite(detailCh) ? 'Quitar favorito' : 'Favorito'], back];
+    if (t === verBtn) return [['OK', 'Otras versiones'], back];
+    if (t && progList.contains(t)) return [['OK', t.classList.contains('is-now') ? 'Ver' : 'Detalles'], back];
+    if (t && daysEl.contains(t)) return [['OK', 'Ver programas'], back];
+    return [['OK', 'Elegir'], back];
   }
 
-  function refreshFoot(): void {
-    const f = footText(document.activeElement as HTMLElement | null);
-    if (foot.textContent !== f) foot.textContent = f;
+  let legendText = '';
+  function refreshLegend(): void {
+    const keys = keysFor(document.activeElement as HTMLElement | null);
+    const sig = keys.join('|');
+    if (sig === legendText) return;
+    legendText = sig;
+    clear(legend);
+    keys.forEach((k) => legend.appendChild(h('span', { class: 'tv-key' }, h('b', { text: k[0] }), k[1])));
+  }
+
+  /** Un nombre que no cabe se desliza mientras tiene el foco. */
+  let sliding: HTMLElement | null = null;
+  function slide(row: HTMLElement | null): void {
+    if (sliding) {
+      sliding.style.transition = '';
+      sliding.style.transform = '';
+      sliding.parentElement!.classList.remove('is-sliding');
+      sliding = null;
+    }
+    const text = row ? (row.querySelector('.row-text') as HTMLElement | null) : null;
+    if (!text) return;
+    const box = text.parentElement!;
+    const extra = box.scrollWidth - box.clientWidth;
+    if (extra <= 1) return;
+    sliding = text;
+    box.classList.add('is-sliding');
+    text.style.transition = 'transform ' + Math.max(0.8, extra / 45).toFixed(1) + 's linear 0.7s';
+    text.style.transform = 'translateX(-' + extra + 'px)';
   }
 
   const onFocusIn = (ev: FocusEvent): void => {
     if (destroyed) return;
     const t = ev.target as HTMLElement | null;
     if (!t) return;
-    refreshFoot();
+    refreshLegend();
+    slide(chEl.contains(t) ? t : null);
     if (catEl.contains(t)) {
       const i = catVl.indexOfNode(t);
       const items = catVl.getItems();
@@ -815,7 +873,6 @@ export function createTvLive(app: AppContext): LiveView {
     }
   };
   el.addEventListener('focusin', onFocusIn);
-  foot.textContent = footText(null);
 
   /* ---------------- vista previa (único motor de vídeo) ---------------- */
   function setPvStatus(text: string): void {
@@ -842,14 +899,16 @@ export function createTvLive(app: AppContext): LiveView {
     const p = pv;
     const on = !!p && !!p.channel && !p.loaned;
     pvHint.classList.toggle('hidden', on);
-    pvLabel.classList.toggle('hidden', !on);
     pvBox.classList.toggle('is-live', on);
-    if (on && p && p.channel) {
-      const idx = pvList.indexOf(p.channel);
-      const t = (idx >= 0 ? String(idx + 1) + ' · ' : '') + p.channel.name;
-      if (pvLabel.textContent !== t) pvLabel.textContent = t;
-    }
-    refreshFoot();
+    updatePvLabel();
+    refreshLegend();
+  }
+
+  /** El nombre sobre el vídeo solo hace falta si se está mirando otro canal en la lista. */
+  function updatePvLabel(): void {
+    const ch = pv && !pv.loaned ? pv.channel : null;
+    pvLabel.classList.toggle('hidden', !ch || !detailCh || previewShows(detailCh));
+    if (ch && pvLabel.textContent !== ch.name) pvLabel.textContent = ch.name;
   }
 
   function ensurePreview(): Preview {
@@ -1031,7 +1090,7 @@ export function createTvLive(app: AppContext): LiveView {
   /* ---------------- mando ---------------- */
   /**
    * ↑ ↓ dentro de una columna: nunca saltan a otra columna por geometría (en el borde se queda donde está; arriba del
-   * todo sube a la cabecera). Primero se mueve por la lista virtual; después entre los controles de la misma columna.
+   * todo también). Primero se mueve por la lista virtual; después entre los controles de la misma columna.
    */
   function verticalMove(col: HTMLElement, ae: HTMLElement, dir: 'up' | 'down'): void {
     const vl = col === catsCol ? catVl : col === chansCol ? chVl : null;
@@ -1050,7 +1109,18 @@ export function createTvLive(app: AppContext): LiveView {
     }
     const n = pickNeighbor(cur, cands, dir);
     if (n) n.el.focus();
-    else if (dir === 'up') headBtns[headDefs[0].id].focus();
+  }
+
+  /** Vídeo → favorito y versiones → programa en emisión → los siguientes (y al revés). */
+  function moveInMain(ae: HTMLElement, dir: 'up' | 'down'): void {
+    if (progList.contains(ae)) {
+      const next = (dir === 'down' ? ae.nextSibling : ae.previousSibling) as HTMLElement | null;
+      if (next) next.focus();
+      else if (dir === 'up') favBtn.focus();
+    } else if (ae === pvBox) {
+      if (dir === 'down' && detailCh) favBtn.focus();
+    } else if (dir === 'up') pvBox.focus();
+    else focusProgramme();
   }
 
   const unhook = registerKeyHook((ev) => {
@@ -1059,7 +1129,11 @@ export function createTvLive(app: AppContext): LiveView {
     if (!ae || ev.shiftKey) return false;
     const a = mapKey(ev);
     if (a === 'up' || a === 'down') {
-      const col = catsCol.contains(ae) ? catsCol : chansCol.contains(ae) ? chansCol : detailCol.contains(ae) ? detailCol : null;
+      const col = catsCol.contains(ae) ? catsCol : chansCol.contains(ae) ? chansCol : mainCol.contains(ae) ? mainCol : sideCol.contains(ae) ? sideCol : null;
+      if (col === mainCol) {
+        moveInMain(ae, a);
+        return true;
+      }
       if (col) {
         verticalMove(col, ae, a);
         return true;
@@ -1108,28 +1182,30 @@ export function createTvLive(app: AppContext): LiveView {
       }
       return false;
     }
-    if (ae === pvBox) {
+    if (detailCol.contains(ae)) {
       if (a === 'left') {
-        const target = detailCh || (pv && pv.channel);
-        if (!(target && focusChannel(target))) focusCats();
+        if (sideCol.contains(ae)) {
+          if (!focusProgramme()) pvBox.focus();
+        } else if (ae === verBtn) favBtn.focus();
+        else {
+          const target = detailCh || (pv && pv.channel);
+          if (!(target && focusChannel(target))) focusCats();
+        }
         return true;
       }
-      if (a === 'right') return true;
-      return false;
-    }
-    if (ae === favBtn || ae === verBtn) {
-      if (a === 'left') {
-        if (!(detailCh && focusChannel(detailCh))) focusCats();
+      if (a === 'right') {
+        const on = daysEl.querySelector('.is-active') as HTMLElement | null;
+        if (ae === favBtn && !verBtn.classList.contains('hidden')) verBtn.focus();
+        else if (on && mainCol.contains(ae)) on.focus();
         return true;
       }
-      if (a === 'right') return true;
       return false;
     }
     if (emptyHost.contains(ae) && a === 'left' && emptyHost.querySelector('button') === ae) {
       focusCats();
       return true;
     }
-    if (a === 'left' && ae.getAttribute('data-focus-key') === 'tv-sort:name') {
+    if (a === 'left' && ae === searchInput && (searchInput.selectionStart || 0) === 0) {
       focusCats();
       return true;
     }
@@ -1141,7 +1217,6 @@ export function createTvLive(app: AppContext): LiveView {
     if (destroyed) return;
     if (ev === 'lists' && getAllChannels() === lastAll) {
       // Renombrar, añadir o borrar OTRA lista: los canales no cambian, basta con repintar la cabecera.
-      renderHeader();
     } else if (ev === 'sort') {
       if (section === 'search') results = query.trim() ? searchChannels(query) : [];
       renderCenter(false);
@@ -1175,7 +1250,6 @@ export function createTvLive(app: AppContext): LiveView {
       if (wasOn) restoreRow(wasOn);
       else if (inCats) focusCats();
     } else if (ev === 'favorites') {
-      renderHeader();
       renderCats(true);
       paintFav();
       if (section === 'favorites') {
@@ -1183,7 +1257,6 @@ export function createTvLive(app: AppContext): LiveView {
         renderBody(true);
       } else if (!chEl.classList.contains('hidden')) chVl.invalidate();
     } else if (ev === 'recents') {
-      renderHeader();
       renderCats(true);
       // Con la vista previa a la vista la lista NO se reordena (el foco acabaría en otro canal): se rehace al ampliar.
       const frozen = !!pv && !pv.loaned;
@@ -1200,10 +1273,6 @@ export function createTvLive(app: AppContext): LiveView {
   });
 
   const unsubSleep = onSleep(() => stopPreview());
-  const unsubGuide = subscribeEpg(() => {
-    if (!destroyed && !chEl.classList.contains('hidden')) chVl.invalidate();
-  });
-
   const onCatSearchInput = (): void => {
     window.clearTimeout(catSearchTimer);
     catSearchTimer = window.setTimeout(() => {
@@ -1253,7 +1322,7 @@ export function createTvLive(app: AppContext): LiveView {
       }
       if (sec === 'search') {
         render(false);
-        onHead('search');
+        openSearch();
         return;
       }
       section = sec;
@@ -1283,11 +1352,11 @@ export function createTvLive(app: AppContext): LiveView {
     onShow(): void {
       applyPitch();
       renderClock();
+      refreshLegend();
     },
     destroy(): void {
       destroyed = true;
       stopPreview();
-      nowLines.destroy();
       hiddenChannels = [];
       window.clearTimeout(searchTimer);
       window.clearTimeout(selectTimer);
@@ -1301,7 +1370,6 @@ export function createTvLive(app: AppContext): LiveView {
       el.removeEventListener('focusin', onFocusIn);
       unsub();
       unsubEpg();
-      unsubGuide();
       unsubSleep();
       unhook();
       catVl.destroy();

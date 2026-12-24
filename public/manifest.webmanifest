@@ -9,8 +9,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#122F45",
-  "theme_color": "#122F45",
+  "background_color": "#17344B",
+  "theme_color": "#17344B",
   "categories": ["entertainment", "video"],
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

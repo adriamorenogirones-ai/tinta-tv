@@ -89,7 +89,7 @@ export function createTvHome(app: AppContext, hooks: HomeHooks): HomeView {
   const status = h('div', { class: 'home-pill home-pill-ok', attrs: { role: 'status' } }, icon('check'), statusText);
   const conts = h('div', { class: 'home-conts', attrs: { role: 'group', 'aria-label': 'Seguir viendo' } });
   const contsTitle = h('h2', { class: 'home-h2', text: 'Seguir viendo' });
-  const side = h('div', { class: 'home-side' }, brandWordmark(24), menu, h('div', { class: 'home-acc' }, h('div', { class: 'home-pill' }, icon('list'), listText), status));
+  const side = h('div', { class: 'home-side' }, brandWordmark(32), menu, h('div', { class: 'home-acc' }, h('div', { class: 'home-pill' }, icon('list'), listText), status));
   const el = h('div', { class: 'home' }, side, h('div', { class: 'home-body' }, head, panel, contsTitle, conts));
 
   /* ---------------- datos ---------------- */

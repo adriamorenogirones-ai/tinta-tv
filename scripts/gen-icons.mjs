@@ -9,9 +9,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const BG = [18, 47, 69]; // #122F45
+const BG = [23, 52, 75]; // #17344B
 const OCRE = [255, 166, 77]; // #FFA64D
-const BONE = [237, 234, 228]; // #EDEAE4
+const PAPER = [247, 244, 238]; // #F7F4EE
 
 const CRC = (() => {
   const t = new Uint32Array(256);
@@ -90,9 +90,6 @@ function render(w, h, fn) {
   return out;
 }
 
-function mix(a, b, t) {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-}
 /** Distancia con signo a un rectángulo redondeado centrado en el origen (semiejes hx, hy, radio r). */
 function sdRound(px, py, hx, hy, r) {
   const qx = Math.abs(px) - hx + r;
@@ -100,20 +97,47 @@ function sdRound(px, py, hx, hy, r) {
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
 }
 
+/** Trazado SVG (M, L, Q, C y Z absolutos) → segmentos rectos y su caja. */
+function shape(d) {
+  const segs = [];
+  let p = [0, 0], first = [0, 0];
+  const line = (q) => { segs.push([p[0], p[1], q[0], q[1]]); p = q; };
+  for (const m of d.matchAll(/([MLQCZ])([^MLQCZ]*)/g)) {
+    const n = (m[2].match(/-?[\d.]+/g) || []).map(Number);
+    if (m[1] === 'M') p = first = [n[0], n[1]];
+    else if (m[1] === 'Z') line(first);
+    else {
+      // Bézier de cualquier grado por De Casteljau.
+      const c = [p];
+      for (let i = 0; i < n.length; i += 2) c.push([n[i], n[i + 1]]);
+      const N = m[1] === 'L' ? 1 : 24;
+      for (let i = 1; i <= N; i++) {
+        let q = c;
+        while (q.length > 1) q = q.slice(1).map((b, k) => [q[k][0] + ((b[0] - q[k][0]) * i) / N, q[k][1] + ((b[1] - q[k][1]) * i) / N]);
+        line(q[0]);
+      }
+    }
+  }
+  const xs = segs.map((e) => e[0]), ys = segs.map((e) => e[1]);
+  return { segs, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+}
+/** ¿Está (x, y) dentro? Regla par-impar, como fill-rule="evenodd". */
+function inside(s, x, y) {
+  if (x < s.x0 || x > s.x1 || y < s.y0 || y > s.y1) return false;
+  let odd = false;
+  for (const [ax, ay, bx, by] of s.segs) if (ay > y !== by > y && x < ax + ((bx - ax) * (y - ay)) / (by - ay)) odd = !odd;
+  return odd;
+}
+
 /**
- * Marca de Tinta TV: una "pantalla" (rectángulo de esquinas casi rectas con trazo grueso hueso) y una gota de tinta
- * ocre sólida en su esquina inferior derecha. Plano: sin degradados ni brillos.
- * Geometría en unidades del lienzo cuadrado (0..1) con s = 1: marco exterior 0.84 x 0.64 centrado, trazo 0.085.
- * (u, v) en unidades relativas al lienzo (0..1), s = escala de la marca.
+ * Marca de Tinta TV: una gota de tinta naranja con el símbolo de reproducir recortado, en un lienzo de 512.
+ * El mismo trazado está en src/ui/brand.ts.
  */
-const MARK = { hx: 0.42, hy: 0.32, r: 0.05, stroke: 0.085, dx: 0.12, dy: 0.06, dr: 0.105 };
+const MARK_PATH = 'M261.7 78.3C261.7 78.3 390 206.7 390 304C390 378 330 438 256 438C182 438 122 378 122 304C122 206.7 250.3 78.3 250.3 78.3Q256 72.6 261.7 78.3ZM214 252L214 356Q214 377.2 232.2 366.3L318.2 314.3Q335.2 304 318.2 293.7L232.2 241.7Q214 230.8 214 252Z';
+const MARK = shape(MARK_PATH);
+/** (u, v) en unidades relativas al lienzo (0..1), s = escala de la marca. */
 function glyph(u, v, s) {
-  const x = (u - 0.5) / s;
-  const y = (v - 0.5) / s;
-  const d = sdRound(x, y, MARK.hx, MARK.hy, MARK.r);
-  if (d <= 0 && d >= -MARK.stroke) return BONE;
-  if (Math.hypot(x - MARK.dx, y - MARK.dy) <= MARK.dr) return OCRE;
-  return null;
+  return inside(MARK, 256 + ((u - 0.5) / s) * 512, 256 + ((v - 0.5) / s) * 512) ? OCRE : null;
 }
 
 /** Fondo: 'rounded' (esquinas transparentes), 'full' (a sangre), 'circle', 'none' (solo pictograma). */
@@ -122,10 +146,10 @@ function iconFn(size, bgMode, glyphScale) {
     const u = px / size, v = py / size;
     let base = null;
     if (bgMode !== 'none') {
-      let inside = true;
-      if (bgMode === 'rounded') inside = sdRound(u - 0.5, v - 0.5, 0.5, 0.5, 0.06) <= 0;
-      else if (bgMode === 'circle') inside = Math.hypot(u - 0.5, v - 0.5) <= 0.5;
-      if (!inside) return null;
+      let within = true;
+      if (bgMode === 'rounded') within = sdRound(u - 0.5, v - 0.5, 0.5, 0.5, 0.225) <= 0;
+      else if (bgMode === 'circle') within = Math.hypot(u - 0.5, v - 0.5) <= 0.5;
+      if (!within) return null;
       base = BG;
     }
     const g = glyph(u, v, glyphScale);
@@ -139,82 +163,24 @@ function writePng(path, w, h, fn, opaque) {
   writeFileSync(path, encodePng(w, h, render(w, h, fn), !!opaque));
 }
 
-// ---- "Tinta TV" en trazos propios (sin fuentes) para el banner de Leanback ----
-// Unidades: altura de versal 4 (y hacia abajo, línea base en y = 4), altura de x = 2,7. Cada letra: ancho y trazos (polilíneas).
-function arc(cx, cy, rx, ry, a0, a1, n) {
-  const pts = [];
-  for (let i = 0; i <= n; i++) {
-    const a = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180;
-    pts.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a)]);
-  }
-  return pts;
-}
-const LETTERS = {
-  T: { w: 2.2, strokes: [[[0, 0], [2.2, 0]], [[1.1, 0], [1.1, 4]]] },
-  i: { w: 0, strokes: [[[0, 1.3], [0, 4]], [[0, 0.1], [0, 0.12]]] },
-  n: { w: 1.9, strokes: [[[0, 1.3], [0, 4]], arc(0.95, 2.4, 0.95, 1.1, 180, 360, 12).concat([[1.9, 4]])] },
-  t: { w: 1.5, strokes: [[[0.6, 0.2], [0.6, 3.3]].concat(arc(1.25, 3.3, 0.65, 0.7, 180, 90, 6)), [[0, 1.3], [1.5, 1.3]]] },
-  a: { w: 2.2, strokes: [arc(0.9, 2.65, 1.35, 1.35, 0, 360, 28), [[2.25, 1.3], [2.25, 4]]] },
-  V: { w: 2.4, strokes: [[[0, 0], [1.2, 4], [2.4, 0]]] },
-};
-function distSeg(px, py, a, b) {
-  const dx = b[0] - a[0], dy = b[1] - a[1];
-  const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy));
-}
-/** Posiciona 'Tinta TV' (unidades) y devuelve [{x0, ch}] más el ancho total. */
-function layoutWordmark() {
-  const items = [];
-  let x = 0;
-  for (const ch of 'Tinta TV') {
-    if (ch === ' ') { x += 1.3; continue; }
-    items.push({ x0: x, ch });
-    x += LETTERS[ch].w + 0.85;
-  }
-  return { items, width: x - 0.85 };
-}
-const WM = layoutWordmark();
-function wordmark(px, py, ox, oy, u, half) {
-  for (const it of WM.items) {
-    for (const st of LETTERS[it.ch].strokes) {
-      for (let i = 0; i + 1 < st.length; i++) {
-        const a = [ox + (it.x0 + st[i][0]) * u, oy + st[i][1] * u];
-        const b = [ox + (it.x0 + st[i + 1][0]) * u, oy + st[i + 1][1] * u];
-        if (distSeg(px, py, a, b) <= half) return true;
-      }
-    }
-  }
-  return false;
-}
+/** «Tinta TV» en Figtree seminegrita (la letra de la app), cuerpo 100 y línea base en y = 0, ya en trazados. */
+const WORD = shape('M22.8 0L22.8 -59.4L1.3 -59.4L1.3 -70L55.9 -70L55.9 -59.4L34.4 -59.4L34.4 0ZM64.1 0L64.1 -50L75.2 -50L75.2 0ZM69.7 -59.5Q67 -59.5 65 -61.5Q63.1 -63.4 63.1 -66.1Q63.1 -68.8 65 -70.7Q67 -72.6 69.7 -72.6Q72.4 -72.6 74.4 -70.7Q76.3 -68.8 76.3 -66.1Q76.3 -63.4 74.4 -61.5Q72.4 -59.5 69.7 -59.5ZM88.4 0L88.4 -50L98.9 -50L99.4 -42.9Q101.8 -46.9 105.7 -49.1Q109.5 -51.2 114.5 -51.2Q120.5 -51.2 124.8 -48.8Q129 -46.4 131.2 -41.4Q133.5 -36.3 133.5 -28.2L133.5 0L122.3 0L122.3 -25.6Q122.3 -31.6 121 -34.9Q119.6 -38.1 117.2 -39.4Q114.7 -40.7 111.4 -40.7Q105.8 -40.8 102.7 -37Q99.6 -33.2 99.6 -26.1L99.6 0ZM164.7 1.2Q156.8 1.2 152.7 -2.8Q148.5 -6.7 148.5 -14.1L148.5 -40.4L140.2 -40.4L140.2 -50L148.5 -50L148.5 -65.6L159.6 -65.6L159.6 -50L173.1 -50L173.1 -40.4L159.6 -40.4L159.6 -16.2Q159.6 -12.7 161.3 -10.9Q162.9 -9.1 166.1 -9.1Q167.1 -9.1 168.3 -9.5Q169.5 -9.9 171 -11L175.1 -2.5Q172.5 -0.7 169.9 0.2Q167.3 1.2 164.7 1.2ZM199.6 1.2Q190.6 1.2 185.7 -2.8Q180.7 -6.8 180.7 -14.1Q180.7 -21.9 186 -26Q191.2 -30.1 200.6 -30.1L213.3 -30.1Q212.7 -35.6 210.2 -38.5Q207.7 -41.4 202.8 -41.4Q199.2 -41.4 196.5 -39.9Q193.8 -38.4 191.9 -35.2L182.1 -38.8Q183.7 -42.1 186.4 -45Q189 -47.8 193.1 -49.5Q197.1 -51.2 202.8 -51.2Q210.1 -51.2 215 -48.4Q219.9 -45.5 222.2 -40.2Q224.6 -34.9 224.6 -27.4L224.3 0L214 0L213.7 -6.1Q211.7 -2.6 208.2 -0.7Q204.6 1.2 199.6 1.2ZM201 -8.2Q204.7 -8.2 207.6 -9.9Q210.4 -11.5 212 -14.3Q213.5 -17.1 213.5 -20.5L213.5 -21.5L204.2 -21.5Q197.5 -21.5 194.8 -19.7Q192.1 -17.8 192.1 -14.4Q192.1 -11.5 194.5 -9.9Q196.8 -8.2 201 -8.2ZM276.6 0L276.6 -59.4L255.1 -59.4L255.1 -70L309.7 -70L309.7 -59.4L288.2 -59.4L288.2 0ZM340.2 0L311.9 -70L324.2 -70L346.5 -13.6L368.8 -70L381.2 -70L352.9 0Z');
 
 // ---- salida web ----
 const pub = join(ROOT, 'public', 'icons');
-writePng(join(pub, 'icon-192.png'), 192, 192, iconFn(192, 'rounded', 0.9));
-writePng(join(pub, 'icon-512.png'), 512, 512, iconFn(512, 'rounded', 0.9));
-// maskable: fondo a sangre y marca dentro de la zona segura (círculo del 80 %: 0,528 * 0,72 < 0,4)
-writePng(join(pub, 'icon-maskable-512.png'), 512, 512, iconFn(512, 'full', 0.72), true);
-writePng(join(pub, 'apple-touch-icon.png'), 180, 180, iconFn(180, 'full', 0.82), true);
-const num = (n) => String(Math.round(n * 1000) / 1000);
-/** Marca en SVG sobre un lienzo de `size` px, escalada por `s`. */
-function svgMark(size, s) {
-  const c = size / 2;
-  const k = size * s;
-  const w = 2 * MARK.hx * k - MARK.stroke * k;
-  const hgt = 2 * MARK.hy * k - MARK.stroke * k;
-  return (
-    `<rect x="${num(c - MARK.hx * k + (MARK.stroke * k) / 2)}" y="${num(c - MARK.hy * k + (MARK.stroke * k) / 2)}" width="${num(w)}" height="${num(hgt)}" rx="${num((MARK.r - MARK.stroke / 2) * k)}" fill="none" stroke="#EDEAE4" stroke-width="${num(MARK.stroke * k)}"/>` +
-    `<circle cx="${num(c + MARK.dx * k)}" cy="${num(c + MARK.dy * k)}" r="${num(MARK.dr * k)}" fill="#FFA64D"/>`
-  );
-}
-const head = (vb) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vb} ${vb}">`;
-writeFileSync(join(pub, 'icon.svg'), `${head(512)}<rect width="512" height="512" rx="24" fill="#122F45"/>${svgMark(512, 0.9)}</svg>\n`);
-writeFileSync(join(pub, 'icon-maskable.svg'), `${head(512)}<rect width="512" height="512" fill="#122F45"/>${svgMark(512, 0.72)}</svg>\n`);
-// favicon: marca más grande para que se lea a 16 px (el trazo y la gota se mantienen sólidos)
-writeFileSync(join(ROOT, 'public', 'favicon.svg'), `${head(64)}<rect width="64" height="64" rx="6" fill="#122F45"/>${svgMark(64, 1.08)}</svg>\n`);
+writePng(join(pub, 'icon-192.png'), 192, 192, iconFn(192, 'rounded', 1));
+writePng(join(pub, 'icon-512.png'), 512, 512, iconFn(512, 'rounded', 1));
+// maskable: fondo a sangre y marca dentro de la zona segura (círculo del 80 %)
+writePng(join(pub, 'icon-maskable-512.png'), 512, 512, iconFn(512, 'full', 1), true);
+writePng(join(pub, 'apple-touch-icon.png'), 180, 180, iconFn(180, 'full', 1), true);
+const svg = (rx) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512"${rx ? ` rx="${rx}"` : ''} fill="#17344B"/><path fill="#FFA64D" fill-rule="evenodd" d="${MARK_PATH}"/></svg>\n`;
+writeFileSync(join(pub, 'icon.svg'), svg(115));
+writeFileSync(join(pub, 'icon-maskable.svg'), svg(0));
+writeFileSync(join(ROOT, 'public', 'favicon.svg'), svg(115));
 
 // ---- salida iPhone ----
 const appIcon = join(ROOT, 'ios', 'App', 'App', 'Assets.xcassets', 'AppIcon.appiconset');
-if (existsSync(appIcon)) writePng(join(appIcon, 'AppIcon-512@2x.png'), 1024, 1024, iconFn(1024, 'full', 0.82), true);
+if (existsSync(appIcon)) writePng(join(appIcon, 'AppIcon-512@2x.png'), 1024, 1024, iconFn(1024, 'full', 1), true);
 
 // ---- salida Android ----
 const res = join(ROOT, 'android', 'app', 'src', 'main', 'res');
@@ -222,15 +188,15 @@ if (existsSync(res)) {
   const legacy = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
   for (const [d, px] of Object.entries(legacy)) {
     const dir = join(res, 'mipmap-' + d);
-    writePng(join(dir, 'ic_launcher.png'), px, px, iconFn(px, 'rounded', 0.9));
-    writePng(join(dir, 'ic_launcher_round.png'), px, px, iconFn(px, 'circle', 0.78));
+    writePng(join(dir, 'ic_launcher.png'), px, px, iconFn(px, 'rounded', 1));
+    writePng(join(dir, 'ic_launcher_round.png'), px, px, iconFn(px, 'circle', 0.92));
     const fg = Math.round((px / 48) * 108);
     // primer plano adaptable: lienzo 108dp, contenido dentro de los 66dp centrales
-    writePng(join(dir, 'ic_launcher_foreground.png'), fg, fg, iconFn(fg, 'none', 0.56));
+    writePng(join(dir, 'ic_launcher_foreground.png'), fg, fg, iconFn(fg, 'none', 0.68));
   }
   writeFileSync(
     join(res, 'values', 'ic_launcher_background.xml'),
-    '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#122F45</color>\n</resources>\n',
+    '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#17344B</color>\n</resources>\n',
   );
   for (const f of [join(res, 'drawable-v24', 'ic_launcher_foreground.xml'), join(res, 'drawable', 'ic_launcher_background.xml')]) {
     if (existsSync(f)) rmSync(f);
@@ -249,7 +215,7 @@ if (existsSync(res)) {
       h = m[1] === 'land' ? 320 * scale : 480 * scale;
     } else if (dims[dir]) [w, h] = dims[dir];
     const side = Math.min(w, h);
-    const gs = side * 0.34;
+    const gs = side * 0.46;
     writePng(p, w, h, (px, py) => {
       const u = (px - (w - gs) / 2) / gs, v = (py - (h - gs) / 2) / gs;
       if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
@@ -261,24 +227,17 @@ if (existsSync(res)) {
   }
   // banner de Leanback (Fire TV): 320x180 dp → xhdpi 640x360 → se usa un único drawable-xhdpi
   const bw = 640, bh = 360;
-  const u = 17; // píxeles por unidad del texto (versal = 4 u)
-  const half = 3.8; // semitrazo
-  const textW = WM.width * u;
-  const gsz = 190;
-  const gap = 38;
-  // se centra lo visible: el marco ocupa 0,84 del lienzo de la marca
-  const frameL = (bw - (0.84 * gsz + gap + textW)) / 2;
-  const gx = frameL - 0.08 * gsz;
-  const tx = frameL + 0.84 * gsz + gap;
-  const ty = (bh - u * 4) / 2;
+  const gsz = 300; // lienzo de la marca; la gota ocupa 268/512 de ancho
+  const k = 0.92; // escala del texto
+  const gap = 26;
+  const markW = (gsz * (MARK.x1 - MARK.x0)) / 512;
+  const left = (bw - markW - gap - (WORD.x1 - WORD.x0) * k) / 2;
+  const gx = left - (gsz * MARK.x0) / 512;
+  const tx = left + markW + gap - WORD.x0 * k;
+  const base = bh / 2 + 35 * k; // versales de 70, centradas
   writePng(join(res, 'drawable-xhdpi', 'banner.png'), bw, bh, (px, py) => {
-    const gu = (px - gx) / gsz, gv = (py - (bh - gsz) / 2) / gsz;
-    if (gu >= 0 && gu <= 1 && gv >= 0 && gv <= 1) {
-      const g = glyph(gu, gv, 1.0);
-      if (g) return [g[0], g[1], g[2], 1];
-    }
-    if (wordmark(px, py, tx, ty, u, half)) return [BONE[0], BONE[1], BONE[2], 1];
-    return [BG[0], BG[1], BG[2], 1];
+    const c = glyph((px - gx) / gsz, (py - (bh - gsz) / 2) / gsz, 1) || (inside(WORD, (px - tx) / k, (py - base) / k) ? PAPER : BG);
+    return [c[0], c[1], c[2], 1];
   }, true);
 }
 console.log('Iconos generados.');

@@ -681,7 +681,7 @@ export function createWelcome(app: AppContext): Welcome {
     h(
       'div',
       { class: 'welcome-card' },
-      h('h1', { class: 'welcome-brand' }, brandWordmark(44)),
+      h('h1', { class: 'welcome-brand' }, brandWordmark(60)),
       h('p', { class: 'welcome-lead', text: 'Reproductor de listas M3U. Tus listas y favoritos se quedan en este dispositivo: sin cuentas ni seguimiento.' }),
       choices,
       remoteBox,

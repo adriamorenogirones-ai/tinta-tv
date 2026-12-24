@@ -153,7 +153,7 @@ export function mountPanel(host: HTMLElement): void {
   const header = h(
     'header',
     { class: 'page-header gp-header' },
-    brandWordmark(24),
+    brandWordmark(30),
     h('h1', { class: 'page-title gp-title', text: 'Panel de control' }),
     h('a', { class: 'btn gp-back', text: 'Ir a la app', attrs: { href: location.pathname + location.search.replace(/^\?panel&?|[?&]panel(?=&|$)/g, '') } }),
   );

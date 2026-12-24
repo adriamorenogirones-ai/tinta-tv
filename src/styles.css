@@ -1448,11 +1448,6 @@ textarea:focus,
 }
 .brand-mark {
   flex: none;
-}
-.brand-frame {
-  stroke: var(--text);
-}
-.brand-dot {
   fill: var(--accent);
 }
 .brand-name {

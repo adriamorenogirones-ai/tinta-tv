@@ -6418,3 +6418,17 @@ html.mode-tv:not(.theme-contrast) .player-digits {
 .mode-mobile .ev-race .ev-title {
   text-align: center;
 }
+/* ---- Deportes en el móvil: tarjetas a todo el ancho ---- */
+.mode-mobile .sp-grid {
+  margin: 0;
+}
+.mode-mobile .sp-grid .ev-card {
+  width: 100%;
+  margin: 0 0 10px;
+}
+.mode-mobile .sp-bar .btn {
+  margin: 0 0 10px;
+}
+.mode-mobile .sp-bar .switch {
+  margin-left: 0;
+}

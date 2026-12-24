@@ -1,2 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><solid android:color="@color/vod_card" /><corners android:radius="18dp" /></shape>
+<!-- media3 pega el menú al borde de la pantalla: el hueco de la derecha lo deja el fondo. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetRight="30dp">
+    <shape android:shape="rectangle"><solid android:color="@color/vod_card" /><corners android:radius="18dp" /></shape>
+</inset>

@@ -6,9 +6,10 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.AttributeSet;
 import android.view.KeyEvent;
+import android.view.LayoutInflater;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.ImageButton;
 import android.widget.TextView;
@@ -111,6 +112,24 @@ public class VodActivity extends Activity {
     }
 
     private void buildView() {
+        // Android 7 no entiende una letra propia en el XML: se pone al crear cada texto, también en los menús.
+        Typeface font = ResourcesCompat.getFont(this, R.font.figtree_medium);
+        getLayoutInflater().setFactory2(new LayoutInflater.Factory2() {
+            @Override
+            public View onCreateView(View parent, @NonNull String name, @NonNull Context ctx, @NonNull AttributeSet attrs) {
+                return onCreateView(name, ctx, attrs);
+            }
+
+            @Override
+            public View onCreateView(@NonNull String name, @NonNull Context ctx, @NonNull AttributeSet attrs) {
+                if (!"TextView".equals(name)) {
+                    return null;
+                }
+                TextView t = new TextView(ctx, attrs);
+                t.setTypeface(font);
+                return t;
+            }
+        });
         setContentView(R.layout.vod_player);
         view = findViewById(R.id.vod_view);
         view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
@@ -123,7 +142,6 @@ public class VodActivity extends Activity {
         title = view.findViewById(R.id.vod_title);
         view.findViewById(R.id.vod_back).setOnClickListener(v -> player.seekBack());
         view.findViewById(R.id.vod_fwd).setOnClickListener(v -> player.seekForward());
-        setFont(view, ResourcesCompat.getFont(this, R.font.figtree_medium));
         Typeface bold = ResourcesCompat.getFont(this, R.font.figtree_semibold);
         TextView tip = view.findViewById(R.id.vod_tip);
         for (TextView t : new TextView[] {title, tip, view.findViewById(R.id.vod_clock)}) {
@@ -142,17 +160,6 @@ public class VodActivity extends Activity {
             int[] at = new int[2];
             on.getLocationInWindow(at);
             tip.setTranslationX(at[0] + (on.getWidth() - tip.getMeasuredWidth()) / 2f);
-        }
-    }
-
-    private static void setFont(View v, Typeface font) {
-        if (v instanceof TextView) {
-            ((TextView) v).setTypeface(font);
-        } else if (v instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) {
-                setFont(g.getChildAt(i), font);
-            }
         }
     }
 

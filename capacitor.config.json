@@ -5,7 +5,8 @@
   "backgroundColor": "#121212",
   "server": {
     "androidScheme": "http",
-    "cleartext": true
+    "cleartext": true,
+    "url": "https://adriamorenogirones-ai.github.io"
   },
   "android": {
     "allowMixedContent": true
@@ -13,6 +14,9 @@
   "plugins": {
     "CapacitorHttp": {
       "enabled": false
+    },
+    "TintaShell": {
+      "startPath": "/tinta-tv/"
     }
   }
 }

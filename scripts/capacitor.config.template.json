@@ -3,12 +3,17 @@
   "appName": "Tinta TV",
   "webDir": "dist",
   "backgroundColor": "#121212",
+  "loggingBehavior": "none",
   "server": {
     "androidScheme": "http",
     "cleartext": true
   },
   "android": {
     "allowMixedContent": true
+  },
+  "ios": {
+    "backgroundColor": "#ECEAE5",
+    "webContentsDebuggingEnabled": false
   },
   "plugins": {
     "CapacitorHttp": {

@@ -14,8 +14,8 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
           cache: npm
@@ -35,7 +35,8 @@ jobs:
       - name: Probar en el simulador
         shell: bash -eo pipefail {0}
         run: |
-          IP=$(ipconfig getifaddr en0)
+          # Un nombre y no una IP: así se prueba de verdad el permiso de http del Info.plist (las IP locales van aparte).
+          IP=proveedor.test; echo "127.0.0.1 $IP" | sudo tee -a /etc/hosts
           sed "s/__IP__/$IP/" ios/prueba/guion.js > ios/App/App/public/guion.js
           sed -i '' 's#</body>#<script src="guion.js"></script></body>#' ios/App/App/public/index.html
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath dds CODE_SIGNING_ALLOWED=NO build | tail -5
@@ -52,7 +53,7 @@ jobs:
           grep APP fotos/registro.txt || true
           grep -q "fin OK" fotos/fin.txt
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: fotos
           path: fotos

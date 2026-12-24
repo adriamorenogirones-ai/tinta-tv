@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigInteger;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.URL;
 import java.security.MessageDigest;
 import java.util.Arrays;
@@ -23,10 +24,13 @@ import java.util.Collections;
  * /__tinta_logo?u=<url> a su propio origen; TintaWebViewClient lo intercepta y aquí se descarga y se guarda 30 días.
  *
  * Solo http://, solo respuestas image/*, con tope de tamaño y de número de archivos. No reenvía cookies ni cabeceras.
+ * Nunca llama a aparatos de la red de casa (router, cámaras...): una lista maliciosa podría poner su dirección como logo, o
+ * una redirección hacia ella. Por eso las redirecciones se siguen a mano, comprobando cada salto.
  */
 final class LogoProxy {
     static final String PATH = "/__tinta_logo";
     private static final int MAX_BYTES = 1024 * 1024;
+    private static final int MAX_REDIRECTS = 3;
     private static final int MAX_FILES = 3000;
     private static final long MAX_AGE_MS = 30L * 24 * 3600 * 1000;
     private static boolean pruned = false;
@@ -57,11 +61,23 @@ final class LogoProxy {
     private static byte[] download(String url) {
         HttpURLConnection c = null;
         try {
-            c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(4000);
-            c.setReadTimeout(5000);
-            c.setRequestProperty("Accept", "image/*");
-            if (c.getResponseCode() != 200) return null;
+            URL target = new URL(url);
+            int code = 0;
+            for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
+                if (!isPublicHttp(target)) return null;
+                c = (HttpURLConnection) target.openConnection();
+                c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(4000);
+                c.setReadTimeout(5000);
+                c.setRequestProperty("Accept", "image/*");
+                code = c.getResponseCode();
+                if (code != 301 && code != 302 && code != 303 && code != 307 && code != 308) break;
+                String next = c.getHeaderField("Location");
+                c.disconnect();
+                if (next == null) return null;
+                target = new URL(target, next);
+            }
+            if (code != 200) return null;
             String type = c.getContentType();
             if (type == null || !type.toLowerCase(java.util.Locale.ROOT).startsWith("image/")) return null;
             try (InputStream in = c.getInputStream()) {
@@ -79,6 +95,15 @@ final class LogoProxy {
         } finally {
             if (c != null) c.disconnect();
         }
+    }
+
+    /** http o https hacia una dirección de internet; ninguna de las IP del nombre puede ser local o privada. */
+    static boolean isPublicHttp(URL u) throws IOException {
+        if (!"http".equals(u.getProtocol()) && !"https".equals(u.getProtocol())) return false;
+        for (InetAddress a : InetAddress.getAllByName(u.getHost())) {
+            if (a.isAnyLocalAddress() || a.isMulticastAddress() || LanServer.isLocalClient(a)) return false;
+        }
+        return true;
     }
 
     private static String name(String url) throws Exception {

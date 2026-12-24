@@ -1,0 +1,58 @@
+# Compila la app de iPhone y la prueba en un iPhone simulado, con un proveedor de mentira. No firma ni publica nada.
+name: Probar en iPhone
+
+on:
+  push:
+    branches: [iphone]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run iphone:sync
+        env:
+          VITE_PUBLIC_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+      - name: Compilar para un iPhone de verdad (sin firmar)
+        run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination generic/platform=iOS -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build | tail -30
+        shell: bash -eo pipefail {0}
+      - name: Vídeos de prueba
+        run: |
+          which ffmpeg || brew install -q ffmpeg
+          mkdir -p srv fotos
+          ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=440 -t 60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -movflags +faststart srv/peli.mp4
+          ffmpeg -v error -i srv/peli.mp4 -c copy -f hls -hls_time 4 -hls_list_size 0 srv/directo.m3u8
+      - name: Probar en el simulador
+        shell: bash -eo pipefail {0}
+        run: |
+          IP=$(ipconfig getifaddr en0)
+          sed "s/__IP__/$IP/" ios/prueba/guion.js > ios/App/App/public/guion.js
+          sed -i '' 's#</body>#<script src="guion.js"></script></body>#' ios/App/App/public/index.html
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath dds CODE_SIGNING_ALLOWED=NO build | tail -5
+          xcrun simctl list runtimes devices available | grep -E "iOS|iPhone" | head -20
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS-27' in k for x in d[k] if x['name'].startswith('iPhone')][0])")
+          xcrun simctl boot $ID; xcrun simctl bootstatus $ID
+          xcrun simctl status_bar booted override --time 9:41
+          (cd srv && python3 ../ios/prueba/servidor.py ../fotos > ../fotos/registro.txt 2>&1) &
+          sleep 2; curl -sf http://$IP:8000/directo.m3u8 | head -3
+          xcrun simctl install booted dds/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch booted app.tintatv.player
+          for i in $(seq 1 60); do [ -f fotos/fin.txt ] && break; sleep 3; done
+          xcrun simctl io booted screenshot fotos/ultima.png
+          grep APP fotos/registro.txt || true
+          grep -q "fin OK" fotos/fin.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fotos
+          path: fotos

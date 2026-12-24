@@ -3,7 +3,7 @@
  * en un navegador, un <video> normal, que solo puede con lo que admita ese navegador.
  */
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { isNativeApp } from './platform';
+import { isIOS, isNativeApp } from './platform';
 import { h } from './ui/dom';
 import { pushBack } from './nav';
 import { toast } from './ui/toast';
@@ -114,7 +114,8 @@ function start(items: PlayItem[], index: number, pos: number, ses: Session, done
     );
     return;
   }
-  if (isNativeApp()) {
+  // En el iPhone, el <video> del sistema: abre MP4, pero no MKV.
+  if (isNativeApp() && !isIOS()) {
     toast('Para ver películas y series hay que actualizar la app de Tinta TV en este aparato.', { kind: 'warn', duration: 7000 });
     done();
     return;
@@ -185,7 +186,7 @@ function webPlayer(items: PlayItem[], index: number, pos: number, ses: Session, 
       load(0);
     } else close('');
   };
-  video.onerror = () => close('Este navegador no puede con el formato de este título. En la app de la tele sí se ve.');
+  video.onerror = () => close((isIOS() ? 'El iPhone' : 'Este navegador') + ' no puede con el formato de este título. En la app de la tele sí se ve.');
   (document.getElementById('app') || document.body).appendChild(el);
   load(pos);
   video.focus();

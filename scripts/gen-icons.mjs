@@ -212,6 +212,10 @@ writeFileSync(join(pub, 'icon-maskable.svg'), `${head(512)}<rect width="512" hei
 // favicon: marca más grande para que se lea a 16 px (el trazo y la gota se mantienen sólidos)
 writeFileSync(join(ROOT, 'public', 'favicon.svg'), `${head(64)}<rect width="64" height="64" rx="6" fill="#122F45"/>${svgMark(64, 1.08)}</svg>\n`);
 
+// ---- salida iPhone ----
+const appIcon = join(ROOT, 'ios', 'App', 'App', 'Assets.xcassets', 'AppIcon.appiconset');
+if (existsSync(appIcon)) writePng(join(appIcon, 'AppIcon-512@2x.png'), 1024, 1024, iconFn(1024, 'full', 0.82), true);
+
 // ---- salida Android ----
 const res = join(ROOT, 'android', 'app', 'src', 'main', 'res');
 if (existsSync(res)) {

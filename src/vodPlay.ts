@@ -30,6 +30,8 @@ function native(): VodPlugin | null {
 }
 
 export interface VodTitle {
+  /** Nota del proveedor (0 = no la da). */
+  rating?: number;
   kind: VodKind;
   id: string;
   title: string;

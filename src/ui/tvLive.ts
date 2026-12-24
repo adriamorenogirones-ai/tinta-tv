@@ -206,15 +206,12 @@ export function createTvLive(app: AppContext): LiveView {
   const dInfo = h('div', { class: 'tv-d-info hidden' }, dNum, dLogo, h('div', { class: 'tv-d-id' }, dName, dNow.el, dNext.el, dBar), h('div', { class: 'tv-d-btns' }, favBtn, verBtn));
   const dNoGuide = h('p', { class: 'tv-d-noguide muted hidden', text: 'Sin guía para este canal' });
   const progList = h('div', { class: 'tv-progs', attrs: { 'aria-label': 'Programación' } });
-  const mainCol = h('div', { class: 'tv-d-main' }, pvBox, dInfo, dNoGuide, progList);
-
-  const dateEl = h('div', { class: 'tv-date' });
   const clock = h('div', { class: 'tv-clock' });
   const daysEl = h('div', { class: 'tv-days', attrs: { 'aria-label': 'Días de guía' } });
-  const sideCol = h('div', { class: 'tv-d-side' }, h('div', { class: 'tv-when' }, dateEl, clock), daysEl);
+  const mainCol = h('div', { class: 'tv-d-main' }, pvBox, dInfo, dNoGuide, progList, daysEl);
 
   const legend = h('div', { class: 'tv-legend', attrs: { role: 'note' } });
-  const detailCol = h('aside', { class: 'tv-detail', attrs: { 'data-focus-zone': 'detail', 'aria-label': 'Vista previa y programación del canal' } }, legend, h('div', { class: 'tv-d-cols' }, mainCol, sideCol));
+  const detailCol = h('aside', { class: 'tv-detail', attrs: { 'data-focus-zone': 'detail', 'aria-label': 'Vista previa y programación del canal' } }, h('div', { class: 'tv-top' }, legend, clock), mainCol);
   const el = h('div', { class: 'tv-layout' }, catsCol, chansCol, detailCol);
 
   /* ---------------- listas virtuales ---------------- */
@@ -388,8 +385,6 @@ export function createTvLive(app: AppContext): LiveView {
     const t = formatClock(d);
     if (clock.textContent === t) return;
     clock.textContent = t;
-    const two = (n: number): string => (n < 10 ? '0' : '') + n;
-    dateEl.textContent = two(d.getDate()) + '/' + two(d.getMonth() + 1) + '/' + d.getFullYear();
     paintNow();
   }
 
@@ -538,7 +533,6 @@ export function createTvLive(app: AppContext): LiveView {
     day = days.length === 0 || days.some((d) => d.offset === 0) ? 0 : days[days.length - 1].offset;
     dNoGuide.classList.toggle('hidden', !loaded || !detailCh || list.length > 0);
     clear(daysEl);
-    if (days.length > 0) daysEl.appendChild(h('div', { class: 'tv-days-title', text: 'Días de guía' }));
     days.forEach((d) => {
       const dt = new Date(d.start);
       const word = d.offset === 0 ? 'Hoy' : d.offset < 0 ? 'Ayer' : 'Mañana';
@@ -547,7 +541,7 @@ export function createTvLive(app: AppContext): LiveView {
           'button',
           { class: 'tv-day', attrs: { type: 'button', 'data-day': String(d.offset), 'data-focus-key': 'tv-day:' + d.offset }, on: { focus: () => pickDay(d.offset), click: () => focusProgramme() } },
           h('b', { text: word }),
-          h('span', { text: dt.getDate() + ' ' + DAY_NAMES[dt.getDay()] }),
+          h('span', { text: ' ' + dt.getDate() + ' ' + DAY_NAMES[dt.getDay()] }),
         ),
       );
     });
@@ -1137,16 +1131,26 @@ export function createTvLive(app: AppContext): LiveView {
     if (n) n.el.focus();
   }
 
-  /** Vídeo → favorito y versiones → programa en emisión → los siguientes (y al revés). */
+  /** Vídeo → favorito y versiones → programa en emisión → los siguientes → días de guía (y al revés). */
   function moveInMain(ae: HTMLElement, dir: 'up' | 'down'): void {
+    if (daysEl.contains(ae)) {
+      if (dir === 'up') (((progList.lastChild as HTMLElement | null) || favBtn) as HTMLElement).focus();
+      return;
+    }
     if (progList.contains(ae)) {
       const next = (dir === 'down' ? ae.nextSibling : ae.previousSibling) as HTMLElement | null;
       if (next) next.focus();
       else if (dir === 'up') favBtn.focus();
+      else focusDay();
     } else if (ae === pvBox) {
       if (dir === 'down' && detailCh) favBtn.focus();
     } else if (dir === 'up') pvBox.focus();
-    else focusProgramme();
+    else if (!focusProgramme()) focusDay();
+  }
+
+  function focusDay(): void {
+    const on = daysEl.querySelector('.is-active') as HTMLElement | null;
+    if (on) on.focus();
   }
 
   const unhook = registerKeyHook((ev) => {
@@ -1155,7 +1159,7 @@ export function createTvLive(app: AppContext): LiveView {
     if (!ae || ev.shiftKey) return false;
     const a = mapKey(ev);
     if (a === 'up' || a === 'down') {
-      const col = catsCol.contains(ae) ? catsCol : chansCol.contains(ae) ? chansCol : mainCol.contains(ae) ? mainCol : sideCol.contains(ae) ? sideCol : null;
+      const col = catsCol.contains(ae) ? catsCol : chansCol.contains(ae) ? chansCol : mainCol.contains(ae) ? mainCol : null;
       if (col === mainCol) {
         moveInMain(ae, a);
         return true;
@@ -1210,9 +1214,8 @@ export function createTvLive(app: AppContext): LiveView {
     }
     if (detailCol.contains(ae)) {
       if (a === 'left') {
-        if (sideCol.contains(ae)) {
-          if (!focusProgramme()) pvBox.focus();
-        } else if (ae === verBtn) favBtn.focus();
+        if (daysEl.contains(ae) && ae.previousSibling) (ae.previousSibling as HTMLElement).focus();
+        else if (ae === verBtn) favBtn.focus();
         else {
           const target = detailCh || (pv && pv.channel);
           if (!(target && focusChannel(target))) focusCats();
@@ -1220,9 +1223,10 @@ export function createTvLive(app: AppContext): LiveView {
         return true;
       }
       if (a === 'right') {
-        const on = daysEl.querySelector('.is-active') as HTMLElement | null;
-        if (ae === favBtn && !verBtn.classList.contains('hidden')) verBtn.focus();
-        else if (on && mainCol.contains(ae)) on.focus();
+        if (daysEl.contains(ae)) {
+          if (ae.nextSibling) (ae.nextSibling as HTMLElement).focus();
+        } else if (ae === favBtn && !verBtn.classList.contains('hidden')) verBtn.focus();
+        else if (progList.contains(ae)) focusDay();
         return true;
       }
       return false;

@@ -129,7 +129,7 @@ Al abrir Tinta TV **siempre** ves la pantalla de inicio, sin que empiece ningún
 
 - **Izquierda:** Todos, Favoritos, Recientes, Buscar y los grupos de tu lista.
 - **Centro:** los canales, con número, logo y una estrella en los favoritos.
-- **Derecha:** el vídeo, qué dan ahora y la programación. Con las flechas llegas a los días de guía (ayer, hoy y mañana).
+- **Derecha:** el vídeo, qué dan ahora y la programación. Debajo están los días de guía (ayer, hoy y mañana): desde un programa, pulsa → para llegar a ellos.
 - **OK** pone el canal en pequeño; **OK** otra vez, a pantalla completa. **Mantén pulsado OK** sobre un canal para marcarlo o quitarlo de favoritos (la tecla ☰, la de las tres rayas, hace lo mismo). Arriba a la derecha siempre pone qué hace cada tecla.
 - El orden de los canales se cambia en **Ajustes > Pantalla**.
 

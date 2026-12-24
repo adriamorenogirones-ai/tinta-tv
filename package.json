@@ -16,7 +16,7 @@
   "dependencies": {
     "@capacitor/android": "6.2.4",
     "@capacitor/core": "6.2.4",
-    "@fontsource/titillium-web": "^5.3.1",
+    "@fontsource/figtree": "^5.3.1",
     "hls.js": "1.7.4",
     "qrcode-generator": "2.0.4"
   },

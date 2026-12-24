@@ -1,10 +1,9 @@
-/** Tarjeta vertical de un partido o una prueba: estado y canal arriba, equipos en medio, competición y hora abajo. */
+/** Un partido o una prueba: el más próximo en grande, los demás del inicio en una línea y, en Deportes, en tarjeta. */
 import { crestUrl, leagueUrl } from '../crests';
 import { formatHm } from '../epgLogic';
 import type { HomeEvent } from '../guideData';
 import { dayLabel, sportLabel } from '../sports';
-import { h, icon } from './dom';
-import { createLogo, updateLogo } from './logo';
+import { h } from './dom';
 import { openProgramme } from './programme';
 import type { AppContext } from './shared';
 
@@ -13,14 +12,6 @@ const DAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 /** Colores de los escudos: todos dejan leer las iniciales en blanco. */
 const CREST = ['#B3202E', '#1D4FB8', '#0F7A4B', '#6A2FA3', '#A34A00', '#0B6E86', '#8A1C5B', '#3B4A5E'];
-
-const FIELD = ['laliga', 'segunda', 'champions', 'europa', 'copa', 'selecciones', 'premier', 'ligas', 'futfem', 'futbase', 'rugby', 'nfl', 'golf'];
-const COURT = ['acb', 'euroliga', 'nba', 'basket', 'sala'];
-const ROAD = ['f1', 'motogp', 'motor', 'ciclismo'];
-
-function scene(sport: string): string {
-  return FIELD.indexOf(sport) >= 0 ? 'campo' : COURT.indexOf(sport) >= 0 ? 'pista' : ROAD.indexOf(sport) >= 0 ? 'motor' : 'otros';
-}
 
 /** «Real Madrid - Girona» → los dos equipos; null si no es un enfrentamiento. */
 export function teamsOf(title: string): [string, string] | null {
@@ -71,30 +62,43 @@ function when(start: number, now: number): string {
   return 'En ' + Math.round((new Date(b.getFullYear(), b.getMonth(), b.getDate()).getTime() - new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime()) / 86400000) + ' días';
 }
 
-export function eventCard(app: AppContext, e: HomeEvent, key: string, onOpen?: () => void): HTMLButtonElement {
+export type CardKind = 'hero' | 'line' | 'card';
+
+export function eventCard(app: AppContext, e: HomeEvent, key: string, onOpen?: () => void, kind: CardKind = 'card'): HTMLButtonElement {
   const now = Date.now();
   const on = e.start <= now;
   const live = on && e.live;
   const pill = live ? 'En directo' : on ? 'Repetición' : when(e.start, now);
   const d = new Date(e.start);
+  const hm = formatHm(e.start);
+  const day = DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
   const ch = e.channel.name.replace(/^ES\s*[-|:]\s*/, '');
-  const logo = createLogo('ev-logo');
-  updateLogo(logo, ch, e.channel.logo);
+  const comp = e.sub.split(' · ')[0].replace(/^laliga/i, 'LaLiga') || sportLabel(e.sport);
   const teams = teamsOf(e.title);
-  const mid = teams
-    ? h('span', { class: 'ev-mid' }, crest(teams[0], e.sport), h('span', { class: 'ev-team', text: teams[0] }), h('span', { class: 'ev-vs', text: 'vs' }), crest(teams[1], e.sport), h('span', { class: 'ev-team', text: teams[1] }))
-    : h('span', { class: 'ev-mid' }, h('span', { class: 'ev-title', text: e.title }));
-  const comp = e.sub.split(' · ')[0] || sportLabel(e.sport);
+  const span = (cls: string, text: string): HTMLElement => h('span', { class: cls, text });
+  const pillEl = span('ev-pill', kind === 'card' ? pill : pill + (live || on ? '' : ', ' + hm));
   const league = leagueUrl(e.sport);
-  const compEl = h('span', { class: 'ev-comp' + (league ? ' has-logo' : '') });
-  if (league) compEl.appendChild(h('img', { attrs: { src: league, alt: e.sport === 'segunda' ? comp : '', draggable: 'false' } }));
-  // El logo de Segunda ya lleva el nombre escrito.
-  if (!league || e.sport !== 'segunda') compEl.appendChild(document.createTextNode(comp));
+  const leagueEl = league ? h('span', { class: 'ev-league' }, h('img', { attrs: { src: league, alt: '', draggable: 'false' } })) : null;
+
+  let parts: Array<HTMLElement | null>;
+  if (kind === 'line') {
+    const names = teams ? h('span', { class: 'ev-names' }, crest(teams[0], e.sport), span('ev-team', teams[0]), span('ev-dash', '–'), span('ev-team', teams[1]), crest(teams[1], e.sport)) : h('span', { class: 'ev-names' }, span('ev-title', e.title));
+    parts = [names, span('ev-comp', comp), live || on ? pillEl : span('ev-when', (pill === 'Hoy' || pill === 'Mañana' ? pill : day) + ', ' + hm)];
+  } else {
+    const mid = teams
+      ? h('span', { class: 'ev-mid' }, h('span', { class: 'ev-side' }, crest(teams[0], e.sport), span('ev-team', teams[0])), span('ev-vs', 'contra'), h('span', { class: 'ev-side' }, crest(teams[1], e.sport), span('ev-team', teams[1])))
+      : h('span', { class: 'ev-mid' }, span('ev-title', e.title));
+    parts = [
+      h('span', { class: 'ev-top' }, pillEl, leagueEl, span('ev-comp', comp)),
+      mid,
+      h('span', { class: 'ev-foot' }, span('ev-ch', ch), kind === 'card' ? span('ev-when', day + ', ' + hm) : live ? span('ev-now', 'En juego, ver ahora') : null),
+    ];
+  }
   return h(
     'button',
     {
-      class: 'ev-card ev-' + scene(e.sport) + (e.sport === 'laliga' ? ' ev-laliga' : '') + (live ? ' is-live' : ''),
-      attrs: { type: 'button', 'data-focus-key': key, 'aria-label': [e.title, e.sub, pill, formatHm(e.start), ch].join(', ') },
+      class: 'ev-card ev-' + kind + (live ? ' is-live' : ''),
+      attrs: { type: 'button', 'data-focus-key': key, 'aria-label': [e.title, e.sub, pill, hm, ch].join(', ') },
       on: {
         click: () => {
           if (onOpen) onOpen();
@@ -102,14 +106,6 @@ export function eventCard(app: AppContext, e: HomeEvent, key: string, onOpen?: (
         },
       },
     },
-    h('span', { class: 'ev-top' }, h('span', { class: 'ev-pill', text: pill }), logo),
-    mid,
-    h(
-      'span',
-      { class: 'ev-foot' },
-      compEl,
-      h('span', null, icon('calendar'), h('b', { text: DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()] })),
-      h('span', null, icon('clock'), h('b', { text: formatHm(e.start) + (e.live ? '' : ' (repetición)') })),
-    ),
+    ...parts,
   );
 }

@@ -227,7 +227,7 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
     key: 'theme',
     autofocus: true,
     options: [
-      { value: 'dark', label: 'Oscuro' },
+      { value: 'dark', label: 'Tinta y papel' },
       { value: 'contrast', label: 'Alto contraste' },
     ],
     get: () => getSettings().theme,

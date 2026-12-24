@@ -132,6 +132,9 @@ function mountGuide(host: HTMLElement, app: AppContext): () => void {
     day.textContent = dayLabel(from, Date.now());
     clear(hours);
     for (let t = from; t < from + span; t += HALF) hours.appendChild(h('span', { class: 'gd-hour', style: { width: (HALF / span) * 100 + '%' }, text: formatHm(t) }));
+    const done = (Date.now() - from) / span;
+    hours.appendChild(h('span', { class: 'gd-nowline' }));
+    if (done > 0 && done <= 1) hours.appendChild(h('span', { class: 'gd-now', style: { width: done * 100 + '%' } }));
   }
 
   function paintInfo(): void {

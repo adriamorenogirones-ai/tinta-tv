@@ -1,5 +1,5 @@
 /*
- * Tinta TV - estilos. Tema "Tinta": casi negro cálido, texto hueso, un único acento ocre, sin degradados ni brillos.
+ * Tinta TV - estilos. Tema "Tinta y papel": fondo claro, menú azul tinta y un único acento naranja, sin degradados.
  *
  * Compatibilidad (WebView Chrome 49 / Fire OS 5): sin flex gap, sin inset, sin aspect-ratio,
  * sin CSS grid, sin position: sticky. Variables CSS sí (Chrome 49).
@@ -18,30 +18,35 @@
 
 /* ============================ 1. VARIABLES ============================ */
 :root {
-  --bg: #122F45;
-  --surface: #1B4769;
-  --surface-2: #23587F;
-  --surface-3: #2A6896; /* fila enfocada en TV */
-  --line: #2F5F80; /* separadores decorativos */
-  --line-strong: #7FA3BC; /* bordes de controles (>= 3:1 sobre cada superficie) */
-  --text: #F3F8FB;
-  --text-2: #D2E3EF;
-  --accent: #FFA64D; /* único acento: foco móvil, selección, acción principal, favoritos */
-  --accent-ink: #2B1500; /* texto sobre fondo acento */
-  --ok: #7BD6A0;
-  --err: #FF8A80;
-  --err-ink: #1A0605;
-  --live: #E23D4A; /* punto "En directo" */
-  --overlay: rgba(0, 0, 0, 0.7);
-  --focus: #FFA64D;
+  --bg: #ECEAE5;
+  --surface: #FCFBF8;
+  --surface-2: #E1DDD4;
+  --surface-3: #D5D0C5;
+  --line: #DCD8CF; /* separadores decorativos */
+  --line-strong: #77818A; /* bordes de controles (>= 3:1) */
+  --text: #1B2A36;
+  --text-2: #55606A;
+  --accent: #FFA64D; /* relleno: foco en TV, acción principal */
+  --accent-ink: #2B1700; /* texto sobre el naranja */
+  --accent-text: #944B00; /* el naranja como texto o icono sobre claro */
+  --ok: #1D7446;
+  --err: #B3261E;
+  --err-ink: #FFFFFF;
+  --live: #D3303E; /* punto "En directo" */
+  --overlay: rgba(15, 35, 50, 0.72);
+  --focus: #D0700F;
   --focus-w: 4px;
-  --radius: 12px;
-  --radius-sm: 8px;
-  --page: linear-gradient(165deg, #0E2C47 0%, #16486F 52%, #1B6197 100%);
-  --glass: rgba(120, 190, 245, 0.22);
-  --edge: rgba(160, 215, 250, 0.45);
-  --sel: #E6F0F7; /* elegido (en TV): claro, para no confundirlo con el foco naranja */
-  --sel-ink: #122F45;
+  --radius: 16px;
+  --radius-sm: 12px;
+  --page: #ECEAE5;
+  --glass: #FCFBF8; /* tarjetas y botones sobre el fondo */
+  --edge: #D5D0C5;
+  --sel: #17344B; /* elegido: azul tinta, para no confundirlo con el foco naranja */
+  --sel-ink: #FFFFFF;
+  --chip: #D6E3EC;
+  --chip-ink: #17405F;
+  --shadow: 0 2px 10px rgba(50, 45, 30, 0.07);
+  --tile: #3F6683; /* detrás de los logos de canal: se leen los claros y los oscuros */
   --sat: 0px;
   --sab: 0px;
   --sal: 0px;
@@ -81,12 +86,47 @@
   --err: #F28E86;
   --live: #FF6B62;
   --focus: #FFB866;
+  --accent-ink: #2B1500;
+  --accent-text: #FFB866;
+  --err-ink: #1A0605;
+  --chip: #FFFFFF;
+  --chip-ink: #000000;
+  --shadow: none;
+  --tile: #161616;
   --overlay: rgba(0, 0, 0, 0.9);
   --page: #000000;
   --glass: #161616;
   --edge: #C9C3B8;
   --sel: #FFFFFF;
   --sel-ink: #000000;
+}
+
+/* Superficies oscuras del tema: el menú de la izquierda (tinta) y lo que va encima del vídeo. */
+html:not(.theme-contrast) .home-side,
+html:not(.theme-contrast) .tv-cats,
+html.mode-tv:not(.theme-contrast) .vod-cats,
+html.mode-tv:not(.theme-contrast) .page[data-page='movies'] > .page-header,
+html.mode-tv:not(.theme-contrast) .page[data-page='series'] > .page-header,
+html:not(.theme-contrast) .player {
+  --bg: #17344B;
+  --surface: #21435D;
+  --surface-2: #2B4F6A;
+  --surface-3: #355C79;
+  --line: #315169;
+  --line-strong: #8FA9BB;
+  --text: #EEF3F6;
+  --text-2: #C3D2DD;
+  --accent-text: #FFA64D;
+  --ok: #7BD6A0;
+  --err: #FF8A80;
+  --err-ink: #1A0605;
+  --focus: #FFA64D;
+  --page: #17344B;
+  --glass: rgba(255, 255, 255, 0.1);
+  --edge: rgba(255, 255, 255, 0.18);
+  --sel: rgba(255, 255, 255, 0.18);
+  --sel-ink: #FFFFFF;
+  color: var(--text);
 }
 
 /* ============================ 2. BASE ============================ */
@@ -121,12 +161,11 @@ html.mode-tv.font-large {
 body {
   margin: 0;
   height: 100%;
-  background: #122F45;
+  background: #ECEAE5;
   background: var(--page);
-  background-attachment: fixed;
-  color: #F3F8FB;
+  color: #1B2A36;
   color: var(--text);
-  font-family: 'Titillium Web', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'Figtree', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   font-size: 1rem;
   line-height: 1.4;
   overflow-x: hidden;
@@ -159,8 +198,7 @@ h3 {
 }
 
 a {
-  color: #FFA64D;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 button,
@@ -198,7 +236,7 @@ textarea {
 /* ============================ 3. SCROLLBARS ============================ */
 * {
   scrollbar-width: thin; /* Firefox */
-  scrollbar-color: #4E7C9B transparent;
+  scrollbar-color: #9AA3A9 transparent;
 }
 ::-webkit-scrollbar {
   width: 8px;
@@ -208,7 +246,7 @@ textarea {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #4E7C9B;
+  background: #9AA3A9;
   border-radius: 2px;
 }
 ::-webkit-scrollbar-thumb:hover {
@@ -330,7 +368,6 @@ textarea:focus,
   white-space: nowrap;
 }
 .muted {
-  color: #C6D9E6;
   color: var(--text-2);
 }
 
@@ -348,7 +385,7 @@ textarea:focus,
   border: 1px solid var(--line-strong);
 }
 .badge-demo {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent);
 }
 .badge-err {
@@ -372,7 +409,6 @@ textarea:focus,
   height: 8px;
   margin-right: 7px;
   border-radius: 50%;
-  background: #E23D4A;
   background: var(--live);
   vertical-align: 1px;
 }
@@ -385,12 +421,9 @@ textarea:focus,
   min-height: 44px;
   min-width: 44px;
   padding: 0 18px;
-  border: 1px solid #7FA3BC;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
-  background: #23587F;
   background: var(--surface-2);
-  color: #F3F8FB;
   color: var(--text);
   font-weight: 600;
   line-height: 1.2;
@@ -405,17 +438,13 @@ textarea:focus,
   margin-right: 0;
 }
 .btn-primary {
-  background: #FFA64D;
   background: var(--accent);
   border-color: var(--accent);
-  color: #2B1500;
   color: var(--accent-ink);
 }
 .btn-danger {
-  background: #FF8A80;
   background: var(--err);
   border-color: var(--err);
-  color: #1A0605;
   color: var(--err-ink);
 }
 .btn-ghost {
@@ -468,13 +497,11 @@ textarea:focus,
   margin-bottom: 6px;
   font-size: 0.9rem;
   font-weight: 600;
-  color: #C6D9E6;
   color: var(--text-2);
 }
 .hint {
   margin-top: 6px;
   font-size: 0.85rem;
-  color: #C6D9E6;
   color: var(--text-2);
 }
 .input,
@@ -484,12 +511,9 @@ textarea:focus,
   width: 100%;
   min-height: 48px;
   padding: 10px 14px;
-  border: 1px solid #7FA3BC;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
-  background: #122F45;
   background: var(--bg);
-  color: #F3F8FB;
   color: var(--text);
   font-size: 1rem;
   line-height: 1.3;
@@ -503,7 +527,6 @@ textarea:focus,
 }
 .input::placeholder,
 .textarea::placeholder {
-  color: #C6D9E6;
   color: var(--text-2);
   opacity: 1;
 }
@@ -527,16 +550,13 @@ textarea:focus,
 }
 
 .input-error {
-  border-color: #FF8A80 !important;
   border-color: var(--err) !important;
 }
 .msg-error {
-  color: #FF8A80;
   color: var(--err);
   font-size: 0.9rem;
 }
 .msg-ok {
-  color: #7BD6A0;
   color: var(--ok);
   font-size: 0.9rem;
 }
@@ -643,7 +663,6 @@ textarea:focus,
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: #F3F8FB;
   color: var(--text);
   font-size: 1rem;
   text-align: left;
@@ -678,7 +697,6 @@ textarea:focus,
 }
 .row-sub {
   font-size: 0.85rem;
-  color: #C6D9E6;
   color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -704,8 +722,7 @@ textarea:focus,
 }
 .row-fav.is-fav,
 .fav-on {
-  color: #FFA64D;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Tarjeta para rejilla de canales (columnas de la lista virtual). */
@@ -748,7 +765,7 @@ textarea:focus,
   width: 48px;
   height: 48px;
   border-radius: 3px;
-  background: #2F5F80;
+  background: var(--tile);
   overflow: hidden;
   vertical-align: middle;
 }
@@ -832,7 +849,6 @@ textarea:focus,
 .tabbar {
   flex: none;
   display: flex;
-  background: #1B4769;
   background: var(--surface);
   border-top: 1px solid var(--line);
   padding: 0 var(--sar) var(--sab) var(--sal);
@@ -848,7 +864,6 @@ textarea:focus,
   padding: 6px 2px;
   border: 0;
   background: transparent;
-  color: #C6D9E6;
   color: var(--text-2);
   font-size: 0.72rem;
   font-weight: 600;
@@ -861,8 +876,7 @@ textarea:focus,
 }
 .tab.is-active,
 .tab[aria-selected='true'] {
-  color: #FFA64D;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .mode-mobile .tab {
   -webkit-transition: color var(--t-fast) ease;
@@ -1053,7 +1067,7 @@ textarea:focus,
 }
 .player-controls .btn {
   margin: 0 6px;
-  background: rgba(29, 70, 99, 0.94);
+  background: rgba(23, 52, 75, 0.94);
 }
 .player-controls .btn-lg {
   width: 64px;
@@ -1152,10 +1166,8 @@ textarea:focus,
   margin-top: 8px;
   padding: 12px 16px;
   border-radius: var(--radius);
-  background: #23587F;
   background: var(--surface-2);
   border: 1px solid var(--line-strong);
-  color: #F3F8FB;
   color: var(--text);
   font-size: 0.95rem;
   pointer-events: auto;
@@ -1215,8 +1227,7 @@ textarea:focus,
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: #FFA64D;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
   letter-spacing: 0.02em;
   cursor: pointer;
@@ -1236,11 +1247,10 @@ textarea:focus,
   align-items: center;
   justify-content: center;
   padding: calc(var(--sat) + 16px) calc(var(--sar) + 16px) calc(var(--sab) + 16px) calc(var(--sal) + 16px);
-  background: rgba(0, 0, 0, 0.7);
   background: var(--overlay);
 }
 .mode-tv .dialog-overlay {
-  background: rgba(0, 0, 0, 0.92); /* plano: sin blur ni backdrop-filter */
+  background: var(--overlay); /* plano: sin blur ni backdrop-filter */
 }
 .dialog {
   width: 100%;
@@ -1249,7 +1259,6 @@ textarea:focus,
   overflow-y: auto;
   padding: 22px;
   border-radius: var(--radius);
-  background: #1B4769;
   background: var(--surface);
   border: 1px solid var(--line-strong);
   outline: none;
@@ -1642,7 +1651,7 @@ textarea:focus,
 .row-group-icon {
   display: inline-flex;
   margin-right: 14px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .row-chevron {
   flex: none;
@@ -1693,10 +1702,10 @@ textarea:focus,
 .player-fav {
   flex: none;
   margin-left: 12px;
-  background: rgba(29, 70, 99, 0.94);
+  background: rgba(23, 52, 75, 0.94);
 }
 .player-fav.is-fav {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .player-controls {
   flex-wrap: wrap;
@@ -1912,7 +1921,7 @@ html.mode-mobile,
 .m-continue > .icon {
   flex: none;
   margin-left: 8px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .m-cont-body {
   flex: 1 1 auto;
@@ -1925,7 +1934,7 @@ html.mode-mobile,
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .m-cont-name {
   display: block;
@@ -2053,7 +2062,7 @@ html.mode-mobile,
 }
 .m-listopt.is-active {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .m-listopt-body {
   flex: 1 1 auto;
@@ -2157,7 +2166,7 @@ html.mode-mobile,
 .mode-mobile .player-top > .btn-icon {
   width: 48px;
   height: 48px;
-  background: rgba(29, 70, 99, 0.85);
+  background: rgba(23, 52, 75, 0.85);
 }
 .mode-mobile .player-top > .btn-icon:first-child {
   margin-right: 12px;
@@ -2682,7 +2691,7 @@ html.mode-mobile,
   max-height: 44vh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  border: 1px solid var(--line, #2F5F80);
+  border: 1px solid var(--line);
   border-radius: 6px;
 }
 .gm-row {
@@ -2692,7 +2701,7 @@ html.mode-mobile,
   min-height: 48px;
   padding: 6px 12px;
   border: 0;
-  border-bottom: 1px solid var(--line, #2F5F80);
+  border-bottom: 1px solid var(--line);
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -2894,7 +2903,7 @@ html.mode-mobile,
 /* Estrella de favoritos: rellena, mismo ocre (sin segundo acento). */
 .row-fav.is-fav .icon,
 .player-fav.is-fav .icon {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* AirPlay activo: contorno ocre de 2px y texto ocre sobre fondo oscuro (no es la acción principal, que va rellena). */
@@ -2902,7 +2911,7 @@ html.mode-mobile,
 .player-controls .player-airplay.is-active {
   background: var(--bg);
   border: 2px solid var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Carátula vertical (póster 2:3): contenedor 2:3 sin deformar; la clase la pone ui/logo.ts al cargar la imagen. */
@@ -2942,7 +2951,6 @@ html.mode-mobile,
 .player-volume,
 input[type='range'],
 input[type='checkbox'] {
-  accent-color: #FFA64D;
   accent-color: var(--accent);
 }
 
@@ -3328,7 +3336,7 @@ input[type='checkbox'] {
   white-space: nowrap;
 }
 .row-now.is-none {
-  color: #B3CADA;
+  color: var(--text-2);
 }
 .row-now:empty::before {
   content: '\00a0';
@@ -3455,7 +3463,7 @@ input[type='checkbox'] {
   flex: none;
   width: 3.4rem;
   height: 3.4rem;
-  background: rgba(29, 70, 99, 0.94);
+  background: rgba(23, 52, 75, 0.94);
 }
 .mode-tv .player-band-logo {
   flex: none;
@@ -3521,7 +3529,7 @@ input[type='checkbox'] {
 }
 .mode-tv .player-act {
   margin: 0.2rem 0.4rem;
-  background: rgba(29, 70, 99, 0.94);
+  background: rgba(23, 52, 75, 0.94);
   font-size: 0.85rem;
 }
 .mode-tv .player-zap {
@@ -3606,7 +3614,7 @@ input[type='checkbox'] {
   z-index: 6;
   width: 35%;
   padding: 0.9rem 0.6rem 0.6rem;
-  background: #122F45;
+  background: var(--bg);
 }
 .player-panel-title {
   flex: none;
@@ -3720,7 +3728,7 @@ input[type='checkbox'] {
 .gp-raw-big {
   font-size: 1.35rem;
   line-height: 1.4;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .gp-saverow {
   display: flex;
@@ -4017,7 +4025,7 @@ input[type='checkbox'] {
   box-shadow: none;
 }
 .mode-tv .gd-row:focus .gd-chname {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
 }
 .mode-tv .gd-row:focus .gd-cell.is-cur .gd-box,
@@ -4048,7 +4056,7 @@ input[type='checkbox'] {
 }
 .gd-info-r {
   margin: 0 0.8rem;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .mode-mobile .gd-info,
 .mode-mobile .gd-sep {
@@ -4080,7 +4088,7 @@ input[type='checkbox'] {
   text-transform: uppercase;
 }
 .gd-hit-when.is-now {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
 }
 .gd-hit-main {
@@ -4196,7 +4204,7 @@ input[type='checkbox'] {
 }
 .ver-fair .ver-verdict,
 .ver-testing .ver-verdict {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .ver-bad .ver-verdict {
   color: var(--err);
@@ -4258,19 +4266,24 @@ input[type='checkbox'] {
 
 /* ============================ U18. ASPECTO, INICIO, PELÍCULAS Y SERIES ============================ */
 @font-face {
-  font-family: 'Titillium Web';
+  font-family: 'Figtree';
   font-weight: 400;
-  src: url('@fontsource/titillium-web/files/titillium-web-latin-400-normal.woff2') format('woff2');
+  src: url('@fontsource/figtree/files/figtree-latin-400-normal.woff2') format('woff2');
 }
 @font-face {
-  font-family: 'Titillium Web';
+  font-family: 'Figtree';
+  font-weight: 500;
+  src: url('@fontsource/figtree/files/figtree-latin-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Figtree';
   font-weight: 600;
-  src: url('@fontsource/titillium-web/files/titillium-web-latin-600-normal.woff2') format('woff2');
+  src: url('@fontsource/figtree/files/figtree-latin-600-normal.woff2') format('woff2');
 }
 @font-face {
-  font-family: 'Titillium Web';
+  font-family: 'Figtree';
   font-weight: 700;
-  src: url('@fontsource/titillium-web/files/titillium-web-latin-700-normal.woff2') format('woff2');
+  src: url('@fontsource/figtree/files/figtree-latin-700-normal.woff2') format('woff2');
 }
 
 /* TV: el foco es siempre naranja macizo; lo elegido, claro. */
@@ -4329,405 +4342,6 @@ input[type='checkbox'] {
 }
 .mode-tv .row.is-active {
   background: var(--surface-3);
-}
-
-/* ---- Inicio ---- */
-.home {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  background: var(--page);
-  overflow: hidden;
-}
-.home-sq {
-  position: absolute;
-  width: 3.4rem;
-  height: 3.4rem;
-  border-radius: 0.5rem;
-  background: rgba(150, 205, 245, 0.09);
-}
-.home-sq-1 { left: 31%; top: -1.6rem; }
-.home-sq-2 { left: 43%; top: 2.6rem; }
-.home-sq-3 { left: 78%; top: 3.4rem; width: 2.2rem; height: 2.2rem; }
-.home-sq-4 { left: 26%; bottom: 1rem; width: 2.4rem; height: 2.4rem; }
-.home-sq-5 { left: 60%; bottom: -1.2rem; }
-.theme-contrast .home-sq {
-  display: none;
-}
-.home-head {
-  position: relative;
-  flex: none;
-  display: flex;
-  align-items: center;
-  height: 5rem;
-  padding: 0 1.8rem 0 1.6rem;
-}
-.home-head .brand {
-  flex: 1 1 auto;
-  font-size: 1.5rem;
-}
-.home-head .brand-mark {
-  width: 2.6rem;
-  height: 2rem;
-}
-.home-date {
-  padding-right: 0.8rem;
-  margin-right: 0.8rem;
-  border-right: 1px solid var(--edge);
-  font-size: 1rem;
-  line-height: 1.3;
-  text-align: right;
-}
-.home-date span {
-  display: block;
-}
-.home-clock {
-  font-size: 2.7rem;
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.home-main {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-}
-.home-menu {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  width: 17.5rem;
-  margin-right: 1rem;
-  padding: 0.8rem 1rem 0.8rem 1.6rem;
-  border: 1px solid var(--edge);
-  border-left: 0;
-  border-radius: 0 1.1rem 1.1rem 0;
-}
-.home-item {
-  flex: 1 1 0;
-  max-height: 3.8rem;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  margin: 0.25rem 0;
-  padding: 0 1.1rem;
-  border: 0;
-  border-radius: 0.6rem;
-  background: var(--glass);
-  color: var(--text);
-  font: inherit;
-  font-size: 1.2rem;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-.home-item .icon {
-  flex: none;
-  width: 1.7rem;
-  height: 1.7rem;
-  margin-right: 1rem;
-}
-.home-panel {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--edge);
-  border-right: 0;
-  border-radius: 1.1rem 0 0 1.1rem;
-}
-.home-tab {
-  flex: none;
-  align-self: center;
-  width: 62%;
-  margin: 0;
-  padding: 0.35rem 0;
-  border-radius: 0 0 1.1rem 1.1rem;
-  background: var(--glass);
-  font-size: 1.15rem;
-  font-weight: 700;
-  text-align: center;
-}
-.home-cards {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  padding: 0.6rem 1rem 0.7rem;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-}
-.home-cards::-webkit-scrollbar {
-  display: none;
-}
-.home-cards .ev-card {
-  flex: none;
-  width: 11.2rem;
-  margin: 0.3rem 0.45rem;
-}
-.home-cards .home-more {
-  flex: none;
-  align-self: center;
-  margin: 0 1rem;
-}
-.home-hint {
-  margin: auto;
-  max-width: 28rem;
-  font-size: 1.05rem;
-  text-align: center;
-}
-.home-hint .btn {
-  margin-top: 1rem;
-}
-.home-foot {
-  position: relative;
-  flex: none;
-  display: flex;
-  height: 6.4rem;
-  padding: 0.7rem 1.4rem 0.9rem 1.6rem;
-}
-.home-acc {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  width: 15.9rem;
-  margin-right: 1.5rem;
-}
-.home-pill {
-  display: flex;
-  align-items: center;
-  min-height: 2.05rem;
-  margin: 0.15rem 0;
-  padding: 0 0.8rem;
-  border-radius: 0.5rem;
-  background: var(--glass);
-  font-size: 0.92rem;
-  line-height: 1.15;
-}
-.home-pill .icon {
-  flex: none;
-  width: 1.1rem;
-  height: 1.1rem;
-  margin-right: 0.6rem;
-}
-.home-pill-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* El nombre de la lista puede ser un dominio largo; los avisos sí ocupan dos líneas. */
-.home-pill:first-child .home-pill-text {
-  white-space: nowrap;
-}
-.home-pill-ok .icon {
-  color: var(--ok);
-}
-.home-pill-warn {
-  background: var(--err);
-  color: var(--err-ink);
-  font-weight: 600;
-}
-.home-conts {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: stretch;
-}
-.home-cont {
-  flex: 0 0 25%;
-  width: 25%;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  padding: 0.4rem 0.7rem;
-  border: 0.2rem solid transparent;
-  border-radius: 0.9rem;
-  background: var(--glass);
-  background-clip: padding-box;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.mode-tv .home-cont .logo {
-  flex: none;
-  width: 3rem;
-  height: 3rem;
-  margin-right: 0.7rem;
-}
-.home-cont-poster {
-  flex: none;
-  width: 2.6rem;
-  height: 3.9rem;
-  margin-right: 0.7rem;
-  border-radius: 0.3rem;
-  object-fit: cover;
-  background: var(--surface);
-}
-.home-cont-text {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.home-cont-t,
-.home-cont-s {
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.home-cont-t {
-  font-size: 0.98rem;
-  font-weight: 600;
-}
-.home-cont-s {
-  color: var(--text-2);
-  font-size: 0.82rem;
-}
-
-/* ---- Tarjeta de partido ---- */
-.ev-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  padding: 0.5rem;
-  border: 0;
-  border-radius: 0.8rem;
-  background: #1f3fb0 center bottom / cover no-repeat;
-  color: #fff;
-  font: inherit;
-  text-align: center;
-  cursor: pointer;
-  overflow: hidden;
-}
-.ev-campo { background-image: url('./img/campo.svg'); }
-.ev-pista { background-image: url('./img/pista.svg'); }
-.ev-motor { background-image: url('./img/motor.svg'); }
-.ev-otros { background-image: url('./img/otros.svg'); }
-.mode-tv .ev-card:focus {
-  box-shadow: 0 0 0 0.28rem var(--accent);
-}
-.ev-top {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.ev-pill {
-  padding: 0.2rem 0.7rem;
-  border-radius: 1rem;
-  background: #0e1c57;
-  font-size: 0.8rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.ev-pill::first-letter {
-  text-transform: uppercase;
-}
-.is-live .ev-pill {
-  background: #c62438;
-}
-.ev-card .ev-logo {
-  width: 2.6rem;
-  height: 1.7rem;
-  background-color: transparent !important;
-}
-.ev-mid {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-.ev-crest {
-  flex: 0 1 auto;
-  display: block;
-  width: 3.5rem;
-  height: 4rem;
-  min-height: 2.2rem;
-}
-.ev-crest text {
-  fill: #fff;
-  font-size: 15px;
-  font-weight: 700;
-  text-anchor: middle;
-}
-.ev-team,
-.ev-title {
-  flex: none;
-  max-width: 100%;
-  font-weight: 700;
-  line-height: 1.15;
-  text-shadow: 0 1px 4px rgba(5, 12, 50, 0.95), 0 0 2px rgba(5, 12, 50, 0.9);
-}
-.ev-team {
-  padding: 0.1rem 0.2rem;
-  font-size: 1rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ev-title {
-  max-height: 6.9em;
-  font-size: 1.15rem;
-  overflow: hidden;
-}
-.ev-vs {
-  flex: none;
-  margin: 0.3rem 0;
-  padding: 0 0.7rem;
-  border-radius: 0.3rem;
-  background: #c62438;
-  font-size: 0.85rem;
-  font-weight: 700;
-  line-height: 1.5;
-}
-.ev-foot {
-  flex: none;
-  display: block;
-  padding: 0.35rem 0.6rem;
-  border-radius: 0.5rem;
-  background: #0e1c57;
-  text-align: left;
-}
-.ev-foot > span {
-  display: flex;
-  align-items: center;
-  font-size: 0.82rem;
-  line-height: 1.45;
-}
-.ev-foot .icon {
-  flex: none;
-  width: 0.95rem;
-  height: 0.95rem;
-  margin-right: 0.4rem;
-}
-.ev-foot .ev-comp {
-  display: block;
-  font-size: 0.85rem;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ev-foot b {
-  font-weight: 700;
-}
-.sp-grid .ev-card {
-  width: 11.2rem;
-  height: 20rem;
-  margin: 0.4rem;
-}
-.mode-mobile .sp-grid .ev-card {
-  width: 46%;
-  width: calc(50% - 0.8rem);
 }
 
 /* ---- Películas y series ---- */
@@ -5145,7 +4759,7 @@ input[type='checkbox'] {
   width: 1rem;
   height: 1rem;
   margin: 0 0.6rem 0 0.4rem;
-  color: var(--accent);
+  color: var(--accent-text);
   visibility: hidden;
 }
 .row-live.is-fav .row-star {
@@ -5179,11 +4793,6 @@ input[type='checkbox'] {
   background: var(--sel);
   color: var(--sel-ink);
   font-size: 0.8rem;
-}
-.tv-d-cols {
-  flex: 1 1 auto;
-  display: flex;
-  min-height: 0;
 }
 .tv-d-main {
   flex: 1 1 0;
@@ -5286,7 +4895,7 @@ input[type='checkbox'] {
 }
 .tv-d-btn.is-fav .fav-on-ic {
   display: block;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .tv-d-btn.is-fav:focus .fav-on-ic {
   color: var(--accent-ink);
@@ -5354,31 +4963,11 @@ input[type='checkbox'] {
   margin-left: 0.8rem;
   font-variant-numeric: tabular-nums;
 }
-.tv-d-side {
-  flex: none;
-  width: 6.4rem;
-  margin-left: 0.8rem;
-}
-.tv-when {
-  margin-bottom: 0.8rem;
-  padding: 0.5rem 0;
-  border: 1px solid var(--edge);
-  border-radius: 0.5rem;
-  text-align: center;
-}
-.tv-date {
-  font-size: 0.85rem;
-}
 .tv-clock {
   font-size: 1.5rem;
   font-weight: 600;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
-}
-.tv-days-title {
-  margin-bottom: 0.4rem;
-  font-size: 0.85rem;
-  text-align: center;
 }
 .tv-day {
   display: block;
@@ -5426,23 +5015,1012 @@ input[type='checkbox'] {
   border: 1px solid var(--edge);
 }
 
-/* ---- Escudos y logos de liga en las tarjetas ---- */
-.ev-crest-img {
-  width: auto;
-  max-width: 4.4rem;
-  height: 4rem;
-  object-fit: contain;
+/* ============================ U20. TINTA Y PAPEL ============================ */
+/* Encima del vídeo, en la tele, las barras son tarjetas claras: aquí vuelven los colores del papel. */
+html.mode-tv:not(.theme-contrast) .player-bottom,
+html.mode-tv:not(.theme-contrast) .player-zap,
+html.mode-tv:not(.theme-contrast) .player-digits {
+  --surface: #FCFBF8;
+  --surface-2: #E1DDD4;
+  --surface-3: #D5D0C5;
+  --line: #DCD8CF;
+  --line-strong: #77818A;
+  --text: #1B2A36;
+  --text-2: #55606A;
+  --accent-text: #944B00;
+  --ok: #1D7446;
+  --err: #B3261E;
+  --err-ink: #FFFFFF;
+  --glass: #EFECE5;
+  --edge: #D5D0C5;
+  color: var(--text);
 }
-.ev-foot .ev-comp.has-logo {
+
+/* ---- Formas comunes ---- */
+.btn,
+.mode-tv .btn {
+  border-radius: 2rem;
+}
+.btn-icon,
+.mode-tv .btn-icon {
+  border-radius: 50%;
+}
+.mode-tv .btn {
+  background: var(--glass);
+  font-weight: 600;
+}
+.mode-tv .btn-primary {
+  background: var(--sel);
+}
+.mode-tv .btn-danger {
+  background: var(--err);
+}
+.mode-tv .dialog .btn:not(.btn-primary):not(.btn-danger):not(:focus),
+.mode-tv .panel .btn:not(.btn-primary):not(.btn-danger):not(:focus),
+.mode-tv .list-card .btn:not(.btn-primary):not(:focus) {
+  background: var(--surface-2);
+}
+.mode-tv .list-card .btn-danger:not(:focus) {
+  color: var(--err);
+}
+.badge {
+  padding: 0.15rem 0.7rem;
+  border-color: transparent;
+  border-radius: 1rem;
+  background: var(--chip);
+  color: var(--chip-ink);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.badge-err {
+  background: var(--err);
+  color: var(--err-ink);
+}
+.seg {
+  border-color: transparent;
+  border-radius: 2rem;
+  background: var(--surface-2);
+}
+.seg-btn {
+  border-right: 0;
+  border-radius: 2rem;
+  background: transparent;
+}
+.switch {
+  border-color: transparent;
+  border-radius: 2rem;
+}
+.theme-contrast .seg,
+.theme-contrast .badge {
+  border-color: var(--line-strong);
+}
+.mode-tv .import-actions {
+  margin-bottom: 0.6rem;
+}
+.input,
+.select {
+  border-radius: 1.4rem;
+}
+.textarea {
+  border-radius: 1rem;
+}
+.panel,
+.list-card,
+.dialog,
+.toast {
+  border-color: transparent;
+  box-shadow: var(--shadow);
+}
+.theme-contrast .panel,
+.theme-contrast .list-card,
+.theme-contrast .dialog,
+.theme-contrast .toast {
+  border-color: var(--line-strong);
+}
+.mode-tv .dialog {
+  border-radius: 1.6rem;
+}
+.toast-success {
+  border-color: var(--ok);
+}
+.toast-error {
+  border-color: var(--err);
+}
+.toast-warn {
+  border-color: var(--accent);
+}
+.logo {
+  border-radius: 0.5rem;
+}
+.mode-tv .page-title {
+  font-weight: 700;
+}
+.mode-tv .btn:focus,
+.mode-tv .home-item:focus,
+.mode-tv .home-cont:focus,
+.mode-tv .ev-card:focus,
+.mode-tv .tv-layout .row:focus,
+.mode-tv .tv-layout .vl-slot > :focus,
+.mode-tv .tv-prog:focus,
+.mode-tv .tv-day:focus,
+.mode-tv .tv-d-btn:focus,
+.mode-tv .vod-cat:focus,
+.mode-tv .vod-season:focus,
+.mode-tv .vod-ep:focus,
+.mode-tv .ver-row:focus,
+.mode-tv .player-panel .row:focus,
+.mode-tv .player-panel .vl-slot > :focus {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 0.35rem 1rem rgba(200, 110, 20, 0.25);
+}
+
+/* ---- Inicio ---- */
+.home {
+  display: flex;
+  height: 100%;
+  background: var(--page);
+}
+.home-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: 15.4rem;
+  padding: 2rem 1.1rem 1.7rem;
+  background: var(--bg);
+}
+.home-side .brand {
+  flex: none;
+  margin: 0 0 2rem 0.9rem;
+}
+.home-side .brand-name {
+  font-size: 1.35rem;
+}
+.home-menu {
+  flex: 1 1 auto;
+}
+.home-item {
   display: flex;
   align-items: center;
+  width: 100%;
+  height: 3.1rem;
+  margin: 0 0 0.35rem;
+  padding: 0 0.9rem;
+  border: 0;
+  border-radius: 1rem;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 1.12rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.home-item .icon {
+  flex: none;
+  width: 1.4rem;
+  height: 1.4rem;
+  margin-right: 0.9rem;
+}
+.home-acc {
+  flex: none;
+  padding: 0 0.9rem;
+  color: var(--text-2);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+.home-pill .icon {
+  display: none;
+}
+.home-pill-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-pill-warn {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.home-pill-warn .home-pill-text {
+  white-space: normal;
+}
+.home-body {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 1.8rem 2.2rem 1.5rem;
+}
+.home-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-bottom: 1.1rem;
+}
+.home-h {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 1.55rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.home-date {
+  color: var(--text-2);
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+.home-date::first-letter {
+  text-transform: uppercase;
+}
+.home-clock {
+  margin-left: 1rem;
+  font-size: 1.45rem;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.home-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.home-lines {
+  border-radius: 1.4rem;
+  background: var(--glass);
+  box-shadow: var(--shadow);
+}
+.home-lines > * + * {
+  margin-top: 1px;
+}
+.mode-tv .home-lines .home-more {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 2.6rem;
+  padding: 0 1.2rem;
+  border-radius: 1.2rem;
+  background: transparent;
+  color: var(--accent-text);
+}
+.home-hint {
+  padding: 2.2rem 2rem;
+  border-radius: 1.4rem;
+  background: var(--glass);
+  box-shadow: var(--shadow);
+  font-size: 1.15rem;
+}
+.home-hint p {
+  margin: 0;
+}
+.home-hint .btn {
+  margin-top: 1.2rem;
+  background: var(--sel);
+  color: var(--sel-ink);
+}
+.home-h2 {
+  flex: none;
+  margin: 1rem 0 0.6rem;
+  font-size: 1.12rem;
+  font-weight: 600;
+}
+.home-conts {
+  flex: none;
+  display: flex;
+  margin: 0 -0.45rem;
+}
+.home-cont {
+  flex: 0 1 33.333%;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 4.7rem;
+  margin: 0 0.45rem;
+  padding: 0 0.9rem;
+  border: 0;
+  border-radius: 1.2rem;
+  background: var(--glass);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mode-tv .home-cont .logo {
+  width: 3.2rem;
+  height: 2.5rem;
+}
+.home-cont-poster {
+  flex: none;
+  width: 2.4rem;
+  height: 3.5rem;
+  border-radius: 0.5rem;
+  background: var(--surface-3);
+  object-fit: cover;
+}
+.home-cont-text {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-left: 0.8rem;
+}
+.home-cont-t,
+.home-cont-s {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-cont-t {
+  font-weight: 600;
+}
+.home-cont-s {
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+
+/* ---- Partidos ---- */
+.ev-card {
+  border: 0;
+  background: var(--glass);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ev-card > *,
+.ev-names,
+.ev-side {
+  min-width: 0;
+}
+.ev-pill {
+  flex: none;
+  padding: 0.25rem 0.8rem;
+  border-radius: 1rem;
+  background: var(--chip);
+  color: var(--chip-ink);
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.is-live .ev-pill {
+  background: var(--live);
+  color: #fff;
+}
+.ev-crest {
+  flex: none;
+  width: 1.9rem;
+  height: 1.9rem;
+  object-fit: contain;
+}
+.ev-crest text {
+  fill: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+.ev-top,
+.ev-foot,
+.ev-mid,
+.ev-names,
+.ev-side {
+  display: flex;
+  align-items: center;
+}
+.ev-team,
+.ev-title,
+.ev-comp,
+.ev-ch {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ev-comp,
+.ev-ch,
+.ev-vs,
+.ev-dash {
+  color: var(--text-2);
+}
+.ev-league {
+  flex: none;
+  height: 1.7rem;
+  margin-left: 0.8rem;
+}
+.ev-league img {
+  display: block;
+  height: 100%;
+  max-width: 3.4rem;
+  object-fit: contain;
+}
+.ev-top .ev-comp {
+  margin-left: 0.6rem;
+}
+.ev-now {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.ev-hero {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 11.4rem;
+  margin-bottom: 0.9rem;
+  padding: 1rem 1.3rem;
+  border-radius: 1.4rem;
+  box-shadow: var(--shadow);
+}
+.ev-hero .ev-mid {
+  flex: 1 1 auto;
   justify-content: center;
 }
-.ev-comp img {
-  flex: none;
-  display: block;
-  height: 1.15rem;
+.ev-hero .ev-side {
+  flex: 1 1 0;
 }
-.ev-laliga .ev-comp img {
-  margin-right: 0.4rem;
+.ev-hero .ev-side:first-child {
+  flex-direction: row;
+  justify-content: flex-end;
+}
+.ev-hero .ev-side:last-child {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+.ev-hero .ev-team {
+  margin: 0 1.1rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+.ev-hero .ev-title {
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+.ev-hero .ev-crest {
+  width: 4.8rem;
+  height: 4.8rem;
+}
+.ev-hero .ev-vs {
+  flex: none;
+  font-size: 1.15rem;
+}
+.ev-hero .ev-foot,
+.ev-card .ev-foot {
+  justify-content: space-between;
+}
+.ev-line {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 3.1rem;
+  padding: 0 1.2rem;
+  border-radius: 1.2rem;
+  background: transparent;
+}
+.ev-line .ev-names {
+  flex: 1 1 0;
+}
+.ev-line .ev-team {
+  margin: 0 0.6rem;
+  font-weight: 600;
+}
+.ev-line .ev-title {
+  font-weight: 600;
+}
+.ev-line .ev-comp {
+  flex: none;
+  width: 10rem;
+  margin: 0 1rem;
+}
+.ev-line .ev-when {
+  flex: none;
+  width: 11.5rem;
+  font-weight: 600;
+  text-align: right;
+}
+.sp-grid .ev-card {
+  display: flex;
+  flex-direction: column;
+  width: 20rem;
+  max-width: 100%;
+  height: 12rem;
+  margin: 0.4rem;
+  padding: 0.9rem 1.1rem;
+  border-radius: 1.4rem;
+  box-shadow: var(--shadow);
+}
+.sp-grid .ev-mid {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.sp-grid .ev-side {
+  flex: 1 1 0;
+  flex-direction: column;
+}
+.sp-grid .ev-side .ev-team {
+  max-width: 100%;
+  margin-top: 0.4rem;
+  font-weight: 600;
+}
+.sp-grid .ev-crest {
+  width: 3.4rem;
+  height: 3.4rem;
+}
+.sp-grid .ev-vs {
+  flex: none;
+  margin: 0 0.4rem;
+  font-size: 0.85rem;
+}
+.sp-grid .ev-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-align: center;
+  white-space: normal;
+}
+.sp-grid .ev-foot {
+  font-size: 0.86rem;
+}
+.sp-grid .ev-when {
+  flex: none;
+  margin-left: 0.6rem;
+  font-weight: 600;
+}
+.mode-tv .ev-card:focus .ev-comp,
+.mode-tv .ev-card:focus .ev-ch,
+.mode-tv .ev-card:focus .ev-vs,
+.mode-tv .ev-card:focus .ev-dash,
+.mode-tv .ev-card:focus .ev-now {
+  color: var(--accent-ink);
+}
+.mode-tv .ev-card:focus:not(.is-live) .ev-pill {
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--accent-ink);
+}
+
+/* ---- TV en directo ---- */
+.tv-layout {
+  padding: 0;
+}
+.tv-cats {
+  width: 16.4rem;
+  padding: 1.5rem 0.9rem 0;
+  background: var(--bg);
+}
+.tv-chans {
+  width: 32%;
+  margin: 0;
+  padding: 1.5rem 0.5rem 0 1rem;
+}
+.tv-detail {
+  padding: 1.3rem 1.8rem 1.1rem 0.8rem;
+}
+.tv-title,
+.tv-legend {
+  padding: 0;
+  background: transparent;
+}
+.tv-title {
+  padding: 0 0.8rem;
+}
+.mode-tv .tv-layout .row {
+  border-radius: 0.95rem;
+  background: transparent;
+}
+.mode-tv .tv-layout .row-cat .row-title {
+  font-weight: 500;
+}
+.row-count {
+  min-width: 0;
+  padding: 0 0.9rem;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.86rem;
+}
+.row-num {
+  color: var(--text-2);
+}
+.mode-tv .tv-layout .row-live.is-active:not(:focus) {
+  background: var(--glass);
+  box-shadow: var(--shadow);
+}
+.mode-tv .tv-layout .row-live.is-active:not(:focus) .row-num {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+.tv-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-bottom: 0.6rem;
+}
+.tv-legend {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 2rem;
+  margin: 0;
+  color: var(--text-2);
+}
+.tv-key {
+  margin-right: 1rem;
+  font-size: 0.86rem;
+}
+.tv-key b {
+  padding: 0.15rem 0.6rem;
+  border-radius: 0.5rem;
+  background: var(--glass);
+  color: var(--text);
+  font-weight: 600;
+}
+.tv-clock {
+  flex: none;
+  margin-left: 0.6rem;
+  font-size: 1.3rem;
+}
+.tv-d-main {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.tv-pv-empty,
+.tv-pv-status {
+  color: #EEF3F6;
+}
+.tv-d-num {
+  display: none;
+}
+.tv-d-bar,
+.band-bar,
+.vod-left-bar {
+  height: 0.35rem;
+  border-radius: 0.35rem;
+  background: var(--line);
+  overflow: hidden;
+}
+.tv-d-barfill,
+.band-fill,
+.vod-left-fill {
+  border-radius: 0.35rem;
+}
+.tv-d-time,
+.tv-prog-time {
+  color: var(--text-2);
+}
+.tv-d-btn {
+  border-radius: 1.2rem;
+}
+.tv-progs {
+  border-radius: 1.2rem;
+  background: var(--glass);
+}
+.tv-progs:empty {
+  background: transparent;
+}
+.tv-prog {
+  height: 2.55rem;
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.mode-tv .tv-prog:focus {
+  border-top-color: transparent;
+  border-radius: 1rem;
+}
+.tv-prog + .tv-prog {
+  border-top: 1px solid var(--line);
+}
+.tv-days {
+  flex: none;
+  display: flex;
+  margin-top: 0.6rem;
+}
+.tv-day {
+  flex: none;
+  width: auto;
+  margin: 0 0.4rem 0 0;
+  padding: 0.35rem 0.9rem;
+  border-radius: 1.2rem;
+  background: transparent;
+  color: var(--text-2);
+}
+.tv-day b,
+.tv-day span {
+  display: inline;
+  font-size: 0.9rem;
+}
+.tv-day.is-active {
+  background: var(--chip);
+  color: var(--chip-ink);
+}
+.mode-tv .tv-prog:focus .tv-prog-time {
+  color: var(--accent-ink);
+}
+
+/* ---- Películas, series y ficha ---- */
+.mode-tv .page[data-page='movies'],
+.mode-tv .page[data-page='series'] {
+  position: relative;
+}
+.mode-tv .page[data-page='movies'] > .page-header,
+.mode-tv .page[data-page='series'] > .page-header {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  width: 16.4rem;
+  height: 5rem;
+  padding: 1.2rem 1.2rem 0;
+}
+.mode-tv .page[data-page='movies'] .page-back,
+.mode-tv .page[data-page='series'] .page-back {
+  background: transparent;
+}
+.mode-tv .page[data-page='movies'] .page-back:focus,
+.mode-tv .page[data-page='series'] .page-back:focus {
+  background: var(--accent);
+}
+.mode-tv .page[data-page='movies'] > .page-body,
+.mode-tv .page[data-page='series'] > .page-body {
+  padding: 0;
+}
+.mode-tv .vod-cats {
+  width: 16.4rem;
+  margin: 0;
+  padding: 0 0.9rem 1rem;
+  border-top: 5rem solid var(--bg);
+  background: var(--bg);
+  scrollbar-width: none;
+}
+.mode-tv .vod-cats::-webkit-scrollbar {
+  display: none;
+}
+.mode-tv .vod-cat {
+  background: transparent;
+  font-weight: 500;
+}
+.mode-tv .vod-cat.is-active {
+  background: var(--sel);
+  font-weight: 600;
+}
+.mode-tv .vod-cat:focus {
+  background: var(--accent);
+}
+.vod-cat,
+.vod-ep {
+  border-radius: 0.95rem;
+}
+.mode-tv .vod-main {
+  padding: 1.4rem 1.6rem 0;
+}
+.mode-tv .vod-main .input {
+  min-height: 2.9rem;
+  margin-bottom: 0.8rem;
+  padding: 0 1.3rem;
+  border-color: transparent;
+  border-radius: 1.5rem;
+  background: var(--glass);
+}
+.mode-tv .vod-item {
+  padding: 0.55rem;
+}
+.vod-poster {
+  border-radius: 0.9rem;
+  background: var(--surface-3);
+}
+.vod-name {
+  padding-top: 0.5rem;
+  font-weight: 500;
+}
+.mode-tv .vod-grid,
+.mode-tv .gd-grid {
+  scrollbar-width: none;
+}
+.mode-tv .vod-grid::-webkit-scrollbar,
+.mode-tv .gd-grid::-webkit-scrollbar {
+  display: none;
+}
+/* El cartel elegido lleva el aro separado: no le cambia los colores a la carátula. */
+.mode-tv .vod-item:focus {
+  background: transparent;
+  color: var(--text);
+}
+.mode-tv .vod-item:focus .vod-poster {
+  box-shadow: 0 0 0 0.22rem var(--page), 0 0 0 0.52rem var(--accent);
+}
+.mode-tv .vod-item:focus .vod-name {
+  font-weight: 700;
+}
+.mode-tv .vod-detail > .vod-poster {
+  width: 19.6rem;
+  height: 29.4rem;
+  margin-right: 3rem;
+  border-radius: 1.4rem;
+}
+.mode-tv .vod-info {
+  padding-top: 0.6rem;
+}
+.mode-tv .vod-h {
+  font-size: 2.6rem;
+  font-weight: 700;
+}
+.vod-season {
+  border-radius: 1.3rem;
+}
+.vod-left {
+  display: flex;
+  align-items: center;
+  margin: 1.2rem 0 0.8rem;
+  color: var(--text-2);
+}
+.vod-left.hidden {
+  display: none;
+}
+.vod-left-bar {
+  flex: none;
+  width: 18rem;
+  max-width: 50%;
+}
+.vod-left-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.vod-left-t {
+  margin-left: 0.9rem;
+}
+
+/* ---- Guía ---- */
+.gd-hour {
+  font-weight: 600;
+}
+.gd-hours {
+  position: relative;
+  padding-bottom: 0.7rem;
+}
+.gd-now,
+.gd-nowline {
+  position: absolute;
+  left: 0;
+  bottom: 0.15rem;
+  height: 0.22rem;
+  border-radius: 0.2rem;
+}
+.gd-nowline {
+  right: 0;
+  background: var(--line);
+}
+.gd-now {
+  background: var(--accent);
+}
+.gd-now::after {
+  content: '';
+  position: absolute;
+  right: -0.4rem;
+  top: -0.29rem;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.gd-box,
+.gd-hit {
+  border-radius: 0.95rem;
+}
+.gd-cell.is-now .gd-box {
+  background: var(--glass);
+}
+.gd-cell:not(.is-now) .gd-box {
+  background: var(--glass);
+}
+.gd-cell.is-now .gd-title {
+  font-weight: 600;
+}
+
+.gd-box {
+  padding: 0.3rem 0.8rem;
+}
+.gd-hour {
+  padding-left: 0.9rem;
+}
+.mode-tv .gd-search {
+  padding: 0 1.2rem;
+  border-color: transparent;
+  background: var(--glass);
+}
+
+/* ---- Viendo un canal ---- */
+.mode-tv .player-panel .row:not(:focus):not(.is-active) {
+  background: transparent;
+}
+.mode-tv .player-panel-list {
+  scrollbar-width: none;
+}
+.mode-tv .player-panel-list::-webkit-scrollbar {
+  display: none;
+}
+.mode-tv .player-top {
+  display: none;
+}
+.mode-tv .player-bottom {
+  left: 2.2rem;
+  right: 2.2rem;
+  bottom: 1.8rem;
+  padding: 1.1rem 1.5rem 0.9rem;
+  border-radius: 1.6rem;
+  background: var(--surface);
+  box-shadow: 0 0.6rem 2rem rgba(0, 0, 0, 0.3);
+}
+.mode-tv .player-tvplay {
+  background: var(--surface-2);
+}
+.mode-tv .player-tvplay:focus {
+  background: var(--accent);
+}
+.band-top {
+  display: flex;
+  align-items: center;
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+.band-ch {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.band-state {
+  flex: none;
+  margin-left: 0.8rem;
+}
+.band-clock {
+  flex: none;
+  margin-left: 1.6rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.band-line {
+  font-size: 1.2rem;
+}
+.band-line-2 {
+  color: var(--text-2);
+  font-size: 0.92rem;
+}
+.band-bar {
+  margin: 0.4rem 0;
+}
+.band-k,
+.band-r,
+.zap-now,
+.digits-sub {
+  color: var(--text-2);
+}
+.mode-tv .player-act {
+  background: transparent;
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+.mode-tv .player-act:focus {
+  background: var(--accent);
+}
+.mode-tv .player-actfav.is-fav .icon {
+  color: var(--accent-text);
+}
+.mode-tv .player-actfav.is-fav:focus .icon {
+  color: var(--accent-ink);
+}
+.mode-tv .player-zap,
+.mode-tv .player-digits {
+  border-radius: 1.4rem;
+  background: var(--surface);
+}
+.theme-contrast .home-side,
+.theme-contrast .tv-cats,
+.theme-contrast .vod-cats {
+  border-right: 1px solid var(--line);
+}
+.theme-contrast .ev-hero,
+.theme-contrast .home-lines,
+.theme-contrast .home-hint,
+.theme-contrast .home-cont,
+.theme-contrast .sp-grid .ev-card,
+.theme-contrast .gd-box,
+.theme-contrast .player-bottom {
+  border: 1px solid var(--line);
+}
+.mode-tv .player-status {
+  top: 36%;
 }

@@ -38,8 +38,8 @@ export interface HomeView {
 
 const CLOCK_MS = 15000;
 const EVENTS_MS = 5 * 60000;
-const MAX_CARDS = 10;
-const MAX_CONT = 4;
+const MAX_CARDS = 4;
+const MAX_CONT = 3;
 const DAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
@@ -55,7 +55,7 @@ export function createTvHome(app: AppContext, hooks: HomeHooks): HomeView {
   const weekday = h('span');
   const date = h('span');
   const clock = h('div', { class: 'home-clock' });
-  const head = h('header', { class: 'home-head' }, brandWordmark(24), h('div', { class: 'home-date' }, weekday, date), clock);
+  const head = h('header', { class: 'home-head' }, h('h2', { class: 'home-h', text: 'Próximos partidos' }), h('div', { class: 'home-date' }, weekday, date), clock);
 
   /* ---------------- menú ---------------- */
   function item(id: string, label: string, ic: IconName, run: () => void): HTMLButtonElement {
@@ -78,19 +78,16 @@ export function createTvHome(app: AppContext, hooks: HomeHooks): HomeView {
 
   /* ---------------- partidos ---------------- */
   const cards = h('div', { class: 'home-cards' });
-  const panel = h('section', { class: 'home-panel', attrs: { 'aria-label': 'Próximos partidos' } }, h('h2', { class: 'home-tab', text: 'Próximos partidos' }), cards);
+  const panel = h('section', { class: 'home-panel', attrs: { 'aria-label': 'Próximos partidos' } }, cards);
 
   /* ---------------- pie: cuenta y «seguir viendo» ---------------- */
   const listText = h('span', { class: 'home-pill-text' });
   const statusText = h('span', { class: 'home-pill-text' });
   const status = h('div', { class: 'home-pill home-pill-ok', attrs: { role: 'status' } }, icon('check'), statusText);
   const conts = h('div', { class: 'home-conts', attrs: { role: 'group', 'aria-label': 'Seguir viendo' } });
-  const foot = h('footer', { class: 'home-foot' }, h('div', { class: 'home-acc' }, h('div', { class: 'home-pill' }, icon('list'), listText), status), conts);
-  const el = h('div', { class: 'home' });
-  for (let i = 1; i <= 5; i++) el.appendChild(h('span', { class: 'home-sq home-sq-' + i, attrs: { 'aria-hidden': 'true' } }));
-  el.appendChild(head);
-  el.appendChild(h('div', { class: 'home-main' }, menu, panel));
-  el.appendChild(foot);
+  const contsTitle = h('h2', { class: 'home-h2', text: 'Seguir viendo' });
+  const side = h('div', { class: 'home-side' }, brandWordmark(24), menu, h('div', { class: 'home-acc' }, h('div', { class: 'home-pill' }, icon('list'), listText), status));
+  const el = h('div', { class: 'home' }, side, h('div', { class: 'home-body' }, head, panel, contsTitle, conts));
 
   /* ---------------- datos ---------------- */
   function setText(node: HTMLElement, t: string): void {
@@ -179,6 +176,7 @@ export function createTvHome(app: AppContext, hooks: HomeHooks): HomeView {
     cardSig = sig;
     keepFocus(cards, () => {
       clear(cards);
+      cards.classList.toggle('is-empty', evs.length === 0);
       const more = (id: string, label: string, page: string): HTMLElement =>
         h('button', { class: 'btn home-more', text: label, attrs: { type: 'button', 'data-focus-key': 'home:' + id }, on: { click: () => { lastKey = 'home:' + id; app.openPage(page); } } });
       if (evs.length === 0) {
@@ -186,11 +184,13 @@ export function createTvHome(app: AppContext, hooks: HomeHooks): HomeView {
         cards.appendChild(h('div', { class: 'home-hint' }, h('p', { text }), chosen && eventsAt === 0 ? null : more('pick', 'Elegir deportes', 'sports-pick')));
         return;
       }
+      const lines = h('div', { class: 'home-lines' });
       for (let i = 0; i < evs.length && i < MAX_CARDS; i++) {
         const key = 'home:ev:' + evs[i].start + evs[i].title;
-        cards.appendChild(eventCard(app, evs[i], key, () => { lastKey = key; }));
+        (i === 0 ? cards : lines).appendChild(eventCard(app, evs[i], key, () => { lastKey = key; }, i === 0 ? 'hero' : 'line'));
       }
-      cards.appendChild(more('sports', evs.length > MAX_CARDS ? 'Ver los ' + evs.length : 'Ver deportes', 'sports'));
+      cards.appendChild(lines);
+      lines.appendChild(more('sports', evs.length > MAX_CARDS ? 'Ver los ' + evs.length + ' partidos' : 'Ver deportes', 'sports'));
     });
   }
 
@@ -214,7 +214,7 @@ export function createTvHome(app: AppContext, hooks: HomeHooks): HomeView {
     if (destroyed) return;
     const active = getActiveList();
     const now = new Date();
-    setText(weekday, DAYS[now.getDay()]);
+    setText(weekday, DAYS[now.getDay()] + ', ');
     setText(date, now.getDate() + ' ' + MONTHS[now.getMonth()]);
     setText(clock, formatClock(now));
     const vod = hasVod(active);
@@ -228,6 +228,7 @@ export function createTvHome(app: AppContext, hooks: HomeHooks): HomeView {
     setText(statusText, warn || until);
     status.classList.toggle('home-pill-warn', warn !== '');
     renderContinue();
+    contsTitle.classList.toggle('hidden', !conts.firstChild);
     renderEvents();
     if (eventsAt === 0 || Date.now() - eventsAt > EVENTS_MS) {
       if (eventsAt > 0) eventsAt = Date.now();

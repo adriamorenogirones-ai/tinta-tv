@@ -216,6 +216,9 @@ function mountDetail(host: HTMLElement, app: AppContext): (() => void) | void {
   const meta = h('p', { class: 'vod-meta', text: t.year });
   const plot = h('p', { class: 'vod-plot', text: 'Cargando…' });
   const people = h('p', { class: 'vod-meta' });
+  const leftBar = h('span', { class: 'vod-left-fill' });
+  const leftText = h('span', { class: 'vod-left-t' });
+  const left = h('div', { class: 'vod-left hidden' }, h('span', { class: 'vod-left-bar' }, leftBar), leftText);
   const actions = h('div', { class: 'import-actions' });
   const seasons = h('div', { class: 'vod-seasons' });
   const eps = h('div');
@@ -225,7 +228,7 @@ function mountDetail(host: HTMLElement, app: AppContext): (() => void) | void {
     img.addEventListener('error', () => img.classList.add('hidden'));
     poster.appendChild(img);
   }
-  host.appendChild(h('div', { class: 'vod-detail' }, poster, h('div', { class: 'vod-info' }, h('h2', { class: 'vod-h', text: t.title }), meta, plot, people, actions, seasons, eps)));
+  host.appendChild(h('div', { class: 'vod-detail' }, poster, h('div', { class: 'vod-info' }, h('h2', { class: 'vod-h', text: t.title }), meta, plot, people, left, actions, seasons, eps)));
 
   const button = (key: string, label: string, primary: boolean, run: () => void): HTMLButtonElement =>
     h('button', { class: 'btn' + (primary ? ' btn-primary' : ''), text: label, attrs: { type: 'button', 'data-focus-key': 'vod-' + key, 'data-autofocus': primary ? '' : null }, on: { click: run } });
@@ -242,6 +245,12 @@ function mountDetail(host: HTMLElement, app: AppContext): (() => void) | void {
     clear(actions);
     if (m.kind === 'movie') {
       const at = w ? resumeAt(w.pos[m.id]) : 0;
+      left.classList.toggle('hidden', at <= 0);
+      if (w && at > 0) {
+        const p = w.pos[m.id];
+        leftBar.style.width = Math.round((p[0] / p[1]) * 100) + '%';
+        leftText.textContent = 'Te quedan ' + minutesLabel(Math.max(1, Math.round((p[1] - p[0]) / 60)));
+      }
       actions.appendChild(button('play', at > 0 ? 'Seguir en el minuto ' + Math.max(1, Math.floor(at / 60)) : 'Ver', true, () => playMovie(l, m, false, done)));
       if (at > 0) actions.appendChild(button('restart', 'Desde el principio', false, () => playMovie(l, m, true, done)));
     } else if (detail && detail.episodes.length > 0) {
@@ -309,7 +318,7 @@ function mountDetail(host: HTMLElement, app: AppContext): (() => void) | void {
     (d) => {
       if (destroyed) return;
       detail = d;
-      meta.textContent = [t.year, d.minutes > 0 ? minutesLabel(d.minutes) : '', d.genre].filter((x) => x !== '').join(' · ');
+      meta.textContent = [t.year, d.minutes > 0 ? minutesLabel(d.minutes) : '', d.genre, t.rating ? 'Nota ' + t.rating.toFixed(1).replace('.', ',') : ''].filter((x) => x !== '').join(' · ');
       plot.textContent = d.plot || 'Sin descripción.';
       people.textContent = d.cast ? 'Con ' + d.cast.split(/\s*,\s*/).slice(0, 4).join(', ') : '';
       if (t.kind === 'series' && d.episodes.length === 0) plot.textContent = 'El proveedor no tiene episodios de esta serie.';

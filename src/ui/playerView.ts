@@ -246,16 +246,20 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   const bandK2 = h('span', { class: 'band-k' });
   const bandT2 = h('span', { class: 'band-t' });
   const bandR2 = h('span', { class: 'band-r' });
+  const bandCh = h('div', { class: 'band-ch' });
+  const bandState = h('span', { class: 'badge band-state hidden' });
+  const bandClock = h('div', { class: 'band-clock' });
   const bandInfo = h(
     'div',
     { class: 'band-info' },
+    h('div', { class: 'band-top' }, bandCh, bandState),
     h('div', { class: 'band-line' }, bandK1, bandT1, bandR1),
     bandBar,
     h('div', { class: 'band-line band-line-2' }, bandK2, bandT2, bandR2),
   );
-  const tvBand = h('div', { class: 'player-tvband' }, tvPlayBtn, bandLogo, bandInfo);
+  const tvBand = h('div', { class: 'player-tvband' }, tvPlayBtn, bandLogo, bandInfo, bandClock);
 
-  function actionBtn(ic: 'prev' | 'next' | 'menu' | 'aspect' | 'audio' | 'airplay' | 'layers' | 'subtitles' | 'moon', label: string, onClick: () => void, extra?: string): { btn: HTMLButtonElement; label: HTMLElement } {
+  function actionBtn(ic: 'starOutline' | 'prev' | 'next' | 'menu' | 'aspect' | 'audio' | 'airplay' | 'layers' | 'subtitles' | 'moon', label: string, onClick: () => void, extra?: string): { btn: HTMLButtonElement; label: HTMLElement } {
     const lab = h('span', { class: 'btn-label', text: label });
     const btn = h('button', { class: 'btn player-act' + (extra ? ' ' + extra : ''), attrs: { type: 'button' }, on: { click: onClick } }, icon(ic, { size: 22 }), lab);
     return { btn, label: lab };
@@ -269,7 +273,8 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   const aSubs = actionBtn('subtitles', 'Subtítulos', () => cycleSubs(), 'hidden');
   const aSleep = actionBtn('moon', 'Temporizador', () => openSleepMenu(programmeEnd));
   const aNext = actionBtn('next', 'Siguiente', () => go(1));
-  const tvActions = h('div', { class: 'player-tvactions' }, aPrev.btn, aList.btn, aVer.btn, aAspect.btn, aAudio.btn, aSubs.btn, aSleep.btn, aAir.btn, aNext.btn);
+  const aFav = actionBtn('starOutline', 'Favorito', () => toggleFavorite(channel), 'player-actfav');
+  const tvActions = h('div', { class: 'player-tvactions' }, aPrev.btn, aList.btn, aFav.btn, aVer.btn, aAspect.btn, aAudio.btn, aSubs.btn, aSleep.btn, aAir.btn, aNext.btn);
 
   const bottom = h('div', { class: 'player-bottom' }, controls, tvBand, tvActions);
 
@@ -407,11 +412,14 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     const label = on ? 'Quitar de favoritos' : 'Añadir a favoritos';
     favBtn.setAttribute('aria-label', label);
     favBtn.title = label;
+    aFav.label.textContent = on ? 'Quitar favorito' : 'Favorito';
+    aFav.btn.classList.toggle('is-fav', on);
   }
 
   function updateHeader(): void {
     titleNum.textContent = String(index + 1) + ' · ';
     titleText.textContent = channel.name;
+    bandCh.textContent = String(index + 1) + ' · ' + channel.name;
     groupText.textContent = groupLabel(channel.group);
     updateLogo(logo, channel.name, channel.logo);
     updateLogo(bandLogo, channel.name, channel.logo);
@@ -532,6 +540,7 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   function updateClock(): void {
     const t = formatClock(new Date());
     if (clock.textContent !== t) clock.textContent = t;
+    if (bandClock.textContent !== t) bandClock.textContent = t;
   }
 
   function updateAspectLabel(): void {
@@ -751,6 +760,8 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     else if (s === 'error') stateBadge.textContent = 'Error';
     else if (s === 'paused') stateBadge.textContent = 'En pausa';
     else stateBadge.textContent = '';
+    bandState.textContent = stateBadge.textContent;
+    bandState.classList.toggle('hidden', s === 'playing');
 
     const blocked = s === 'paused' && st.error === AUTOPLAY_MESSAGE;
     if (s === 'loading') {

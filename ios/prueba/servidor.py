@@ -10,6 +10,9 @@ API = {
     "get_live_streams": [{"num": i, "stream_id": i, "name": f"Canal {i}", "category_id": "1", "stream_type": "live", "stream_icon": ""} for i in (1, 2, 3)],
     "get_vod_categories": [{"category_id": "1", "category_name": "Cine"}],
     "get_vod_streams": VOD,
+    "get_series_categories": [{"category_id": "1", "category_name": "Series"}],
+    "get_series": [{"series_id": 9, "name": "Serie de prueba (2026)", "category_id": "1", "cover": ""}],
+    "get_series_info": {"info": {"name": "Serie de prueba", "plot": "Prueba"}, "episodes": {"1": [{"id": str(20 + i), "episode_num": i, "title": f"Episodio {n}", "container_extension": "mp4", "season": 1} for i, n in ((1, "Uno"), (2, "Dos"))]}},
     "get_vod_info": {"info": {"plot": "Prueba"}, "movie_data": VOD[0]},
 }
 class H(http.server.SimpleHTTPRequestHandler):
@@ -18,6 +21,8 @@ class H(http.server.SimpleHTTPRequestHandler):
         print("APP", t, flush=True)
         if t.startswith("foto:"):
             subprocess.run(["xcrun", "simctl", "io", "booted", "screenshot", f"{OUT}/{t[5:]}.png"], capture_output=True)
+        if t.startswith("aspecto:"):
+            subprocess.run(["xcrun", "simctl", "ui", "booted", "appearance", t[8:]], capture_output=True)
         if t.startswith("fin"):
             open(f"{OUT}/fin.txt", "w").write(t)
         self.send_response(204); self.send_header("Access-Control-Allow-Origin", "*"); self.end_headers()
@@ -27,7 +32,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             b = json.dumps(API.get(u.parse_qs(p.query).get("action", [None])[0], [])).encode()
             self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
         if p.path.startswith("/live/"): self.path = "/directo.m3u8" if p.path.endswith(".m3u8") else "/" + os.path.basename(p.path)
-        if p.path.startswith("/movie/"): self.path = "/peli.mp4"
+        if p.path.startswith(("/movie/", "/series/")): self.path = "/peli.mp4"
         super().do_GET()
     def send_head(self):
         r = self.headers.get("Range"); f = self.translate_path(self.path)

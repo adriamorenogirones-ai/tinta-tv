@@ -12,6 +12,7 @@ import { guardAgainstFraming } from './security';
 import './styles.css';
 import { focusFirst, handleSystemBack, startNav } from './nav';
 import type { NavHandle } from './nav';
+import { resolveTheme, watchTheme } from './autoTheme';
 import { applyRootClasses, currentMode, watchEnvironment } from './platform';
 import type { UiMode } from './platform';
 import { getSettings, subscribe as subscribeSettings } from './settings';
@@ -21,6 +22,7 @@ import { getLists, getWarning, initState, subscribeState } from './state';
 import { captureFocus, clear, h, icon, restoreFocus, setFocusFallback } from './ui/dom';
 import type { FocusToken } from './ui/dom';
 import { toast } from './ui/toast';
+import { setLandscape } from './landscape';
 import { createPlayerView } from './ui/playerView';
 import { startListAuto } from './listAuto';
 import { onSleep } from './ui/sleepTimer';
@@ -91,7 +93,7 @@ const app: AppContext = {
 function applyEnv(): void {
   const s = getSettings();
   const mode = currentMode(s.mode);
-  applyRootClasses(mode, s.theme, s.fontSize);
+  applyRootClasses(mode, resolveTheme(s.theme, mode), s.fontSize);
   if (mode !== curMode) {
     curMode = mode;
     if (booted && !fatal && mountedMode !== mode) {
@@ -221,12 +223,14 @@ function openChannel(channel: Channel, list: Channel[], restore?: (current: Chan
   playerView = v;
   appRoot.appendChild(v.el);
   v.start();
+  setLandscape(true);
 }
 
 function closePlayer(silent: boolean): void {
   const v = playerView;
   if (!v) return;
   playerView = null;
+  setLandscape(false);
   const current = v.getChannel();
   v.destroy();
   if (v.el.parentNode) v.el.parentNode.removeChild(v.el);
@@ -437,6 +441,7 @@ function boot(): void {
   initHistory();
   subscribeSettings(applyEnv);
   watchEnvironment(applyEnv);
+  watchTheme(applyEnv);
   applyEnv();
 
   subscribeState((ev) => {
@@ -495,7 +500,7 @@ function bootPanel(): void {
   if (!el) throw new Error('Falta el contenedor #app.');
   el.classList.add('app');
   const s = getSettings();
-  applyRootClasses('mobile', s.theme, s.fontSize);
+  applyRootClasses('mobile', resolveTheme(s.theme, 'mobile'), s.fontSize);
   document.title = 'Panel de control · Tinta TV';
   mountPanel(el);
   window.addEventListener('hashchange', () => {

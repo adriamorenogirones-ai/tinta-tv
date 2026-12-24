@@ -77,8 +77,12 @@ export function eventCard(app: AppContext, e: HomeEvent, key: string, onOpen?: (
   const teams = teamsOf(e.title);
   const span = (cls: string, text: string): HTMLElement => h('span', { class: cls, text });
   const pillEl = span('ev-pill', kind === 'card' ? pill : pill + (live || on ? '' : ', ' + hm));
-  const league = leagueUrl(e.sport);
+  const league = leagueUrl(e.sport, e.sub + ' ' + e.title);
   const leagueEl = league ? h('span', { class: 'ev-league' }, h('img', { attrs: { src: league, alt: '', draggable: 'false' } })) : null;
+
+  // Una carrera no tiene escudos: en la portada el logo de la competición ocupa su sitio.
+  const big = kind === 'hero' && !teams ? leagueEl : null;
+  if (big) big.classList.add('is-big');
 
   let parts: Array<HTMLElement | null>;
   if (kind === 'line') {
@@ -87,9 +91,9 @@ export function eventCard(app: AppContext, e: HomeEvent, key: string, onOpen?: (
   } else {
     const mid = teams
       ? h('span', { class: 'ev-mid' }, h('span', { class: 'ev-side' }, crest(teams[0], e.sport), span('ev-team', teams[0])), span('ev-vs', 'contra'), h('span', { class: 'ev-side' }, crest(teams[1], e.sport), span('ev-team', teams[1])))
-      : h('span', { class: 'ev-mid' }, span('ev-title', e.title));
+      : h('span', { class: 'ev-mid' + (big ? ' ev-race' : '') }, big, span('ev-title', e.title));
     parts = [
-      h('span', { class: 'ev-top' }, pillEl, leagueEl, span('ev-comp', comp)),
+      h('span', { class: 'ev-top' }, pillEl, big ? null : leagueEl, span('ev-comp', comp)),
       mid,
       h('span', { class: 'ev-foot' }, span('ev-ch', ch), kind === 'card' ? span('ev-when', day + ', ' + hm) : live ? span('ev-now', 'En juego, ver ahora') : null),
     ];

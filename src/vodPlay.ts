@@ -4,7 +4,9 @@
  */
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { isIOS, isNativeApp } from './platform';
+import { setLandscape } from './landscape';
 import { h } from './ui/dom';
+import { createVodBar } from './ui/vodBar';
 import { pushBack } from './nav';
 import { toast } from './ui/toast';
 import { noteWatched, resumeAt, streamUrl, watchedOf } from './vod';
@@ -153,14 +155,25 @@ function webPlayer(items: PlayItem[], index: number, pos: number, ses: Session, 
   let i = index;
   let closed = false;
   const progress: Progress = {};
-  const video = h('video', { class: 'player-video', attrs: { controls: '', playsinline: '', autoplay: '', tabindex: 0 } });
-  const back = h('button', { class: 'btn webvod-close', text: 'Cerrar', attrs: { type: 'button' }, on: { click: () => close('') } });
-  const el = h('div', { class: 'player webvod', attrs: { 'data-nav-scope': 'player' } }, video, back);
+  // En el móvil, la barra de Tinta TV; en el navegador de una tele, los controles del sistema, que ya van con el mando.
+  const own = document.documentElement.classList.contains('mode-mobile');
+  const video = h('video', { class: 'player-video', attrs: { controls: own ? null : '', playsinline: '', autoplay: '', tabindex: own ? -1 : 0 } });
+  const el = h('div', { class: 'player webvod', attrs: { 'data-nav-scope': 'player' } }, video);
+  const bar = own ? createVodBar(el, video, { close: () => close(''), go: (d) => jump(d) }) : null;
+  if (bar) bar.nodes.forEach((n) => el.appendChild(n));
+  else el.appendChild(h('button', { class: 'btn webvod-close', text: 'Cerrar', attrs: { type: 'button' }, on: { click: () => close('') } }));
   const note = (): void => {
     if (video.duration > 0 && isFinite(video.duration)) progress[items[i].id] = [Math.round(video.currentTime), Math.round(video.duration)];
   };
   const off = pushBack(() => close(''));
+  function jump(d: number): void {
+    if (!items[i + d]) return;
+    note();
+    i += d;
+    load(resumeAt(progress[items[i].id]));
+  }
   function load(at: number): void {
+    if (bar) bar.setItem(items[i].title, i > 0, i + 1 < items.length);
     video.src = items[i].url;
     video.onloadedmetadata = () => {
       if (at > 0) video.currentTime = at;
@@ -169,8 +182,10 @@ function webPlayer(items: PlayItem[], index: number, pos: number, ses: Session, 
   function close(error: string): void {
     if (closed) return;
     closed = true;
+    setLandscape(false);
     off();
     note();
+    if (bar) bar.destroy();
     video.onerror = null;
     video.removeAttribute('src');
     video.load();
@@ -188,6 +203,7 @@ function webPlayer(items: PlayItem[], index: number, pos: number, ses: Session, 
   };
   video.onerror = () => close((isIOS() ? 'El iPhone' : 'Este navegador') + ' no puede con el formato de este título. En la app de la tele sí se ve.');
   (document.getElementById('app') || document.body).appendChild(el);
+  setLandscape(true);
   load(pos);
   video.focus();
 }

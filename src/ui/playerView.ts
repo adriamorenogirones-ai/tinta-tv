@@ -111,7 +111,6 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   let uiVisible = true;
   let hideTimer = 0;
   let clockTimer = 0;
-  let persistTimer = 0;
   let lastCtl: HTMLElement | null = null;
   let lastMouse = '';
   const loan = opts.engine || null;
@@ -132,20 +131,6 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   const video = loan ? loan.video : h('video', { class: 'player-video', attrs: { playsinline: '', 'webkit-playsinline': '', preload: 'auto' } });
   video.setAttribute('playsinline', '');
   video.controls = false;
-  // ¿Se puede fijar el volumen? (iOS no: solo silenciar.) Con un motor prestado no se toca el volumen.
-  let volumeSettable = true;
-  if (!loan) {
-    try {
-      video.volume = 0.5;
-      volumeSettable = Math.abs(video.volume - 0.5) < 0.01;
-    } catch (_e) {
-      volumeSettable = false;
-    }
-  }
-
-  function iconBtn(ic: 'prev' | 'next', label: string, onClick: () => void, extra?: string): HTMLButtonElement {
-    return h('button', { class: 'btn btn-icon' + (extra ? ' ' + extra : ''), attrs: { type: 'button', 'aria-label': label, title: label }, on: { click: onClick } }, icon(ic));
-  }
 
   const tv = isTv();
   const closeBtn = h(
@@ -187,48 +172,7 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   const actions = h('div', { class: 'actions' }, retryBtn, skipBtn, playNowBtn);
   const statusBox = h('div', { class: 'player-status hidden', attrs: { role: 'status', 'aria-live': 'polite' } }, spinner, errIcon, statusText, statusSub, actions);
 
-  /* controles inferiores */
-  const prevBtn = iconBtn('prev', 'Canal anterior', () => go(-1));
-  const nextBtn = iconBtn('next', 'Canal siguiente', () => go(1));
-  const playIcon = icon('play', { size: 32 });
-  const pauseIcon = icon('pause', { size: 32, class: 'hidden' });
-  const playBtn = h(
-    'button',
-    { class: 'btn btn-icon btn-lg player-play', attrs: { type: 'button', 'aria-label': 'Reproducir o pausar' }, on: { click: () => togglePlay() } },
-    playIcon,
-    pauseIcon,
-  );
-  const volIcon = icon('volume', { size: 28 });
-  const muteIcon = icon('mute', { size: 28, class: 'hidden' });
-  const muteBtn = h(
-    'button',
-    { class: 'btn btn-icon player-mute', attrs: { type: 'button', 'aria-label': 'Silenciar' }, on: { click: () => toggleMute() } },
-    volIcon,
-    muteIcon,
-  );
-  const volume = h('input', {
-    class: 'player-volume' + (volumeSettable ? '' : ' hidden'),
-    attrs: { type: 'range', min: 0, max: 100, step: 5, 'aria-label': 'Volumen' },
-  });
-  const aspectLabel = h('span', { class: 'btn-label' });
-  const aspectBtn = h('button', { class: 'btn player-aspect', attrs: { type: 'button' }, on: { click: () => cycleAspect() } }, icon('aspect', { size: 24 }), aspectLabel);
-  const audioLabel = h('span', { class: 'btn-label' });
-  const audioBtn = h('button', { class: 'btn player-audio hidden', attrs: { type: 'button' }, on: { click: () => cycleAudio() } }, icon('audio', { size: 24 }), audioLabel);
-  const airplayBtn = h(
-    'button',
-    { class: 'btn player-airplay hidden', attrs: { type: 'button', 'aria-label': 'AirPlay', title: 'AirPlay' }, on: { click: () => pickAirPlay() } },
-    icon('airplay', { size: 24 }),
-    h('span', { class: 'btn-label', text: 'AirPlay' }),
-  );
-  const verLabel = h('span', { class: 'btn-label' });
-  const verBtn = h('button', { class: 'btn hidden', attrs: { type: 'button', title: 'Versiones del canal' }, on: { click: () => showVersions() } }, icon('layers', { size: 24 }), verLabel);
-  const subsLabel = h('span', { class: 'btn-label' });
-  const subsBtn = h('button', { class: 'btn hidden', attrs: { type: 'button' }, on: { click: () => cycleSubs() } }, icon('subtitles', { size: 24 }), subsLabel);
-  const sleepText = h('span', { class: 'btn-label' });
-  const sleepBtn = h('button', { class: 'btn', attrs: { type: 'button' }, on: { click: () => openSleepMenu(programmeEnd) } }, icon('moon', { size: 24 }), sleepText);
-  const controls = h('div', { class: 'player-controls' }, prevBtn, playBtn, nextBtn, muteBtn, volume, aspectBtn, audioBtn, subsBtn, verBtn, sleepBtn, airplayBtn);
-
-  /* TV: una sola fila (pausa, logo, programa con su avance, acciones y hora). El nombre de cada acción sale encima al enfocarla. */
+  /* Una sola fila (pausa, logo, programa con su avance, acciones y hora). El nombre de cada acción sale encima al enfocarla. */
   const tvPlayIcon = icon('play', { size: 32 });
   const tvPauseIcon = icon('pause', { size: 32, class: 'hidden' });
   const tvPlayBtn = h(
@@ -252,24 +196,25 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   );
   const tvBand = h('div', { class: 'player-tvband' }, tvPlayBtn, bandLogo, bandInfo);
 
-  function actionBtn(ic: 'starOutline' | 'prev' | 'next' | 'menu' | 'aspect' | 'audio' | 'airplay' | 'layers' | 'subtitles' | 'moon', label: string, onClick: () => void, extra?: string): { btn: HTMLButtonElement; label: HTMLElement } {
+  function actionBtn(ic: 'starOutline' | 'prev' | 'next' | 'menu' | 'aspect' | 'audio' | 'airplay' | 'layers' | 'subtitles' | 'moon' | 'mute', label: string, onClick: () => void, extra?: string): { btn: HTMLButtonElement; label: HTMLElement } {
     const lab = h('span', { class: 'btn-label', text: label });
     const btn = h('button', { class: 'btn player-act' + (extra ? ' ' + extra : ''), attrs: { type: 'button' }, on: { click: onClick } }, icon(ic, { size: 22 }), lab);
     return { btn, label: lab };
   }
   const aPrev = actionBtn('prev', 'Anterior', () => go(-1));
-  const aList = actionBtn('menu', 'Canales', () => openPanel());
+  const aList = actionBtn('menu', 'Canales', () => openPanel(), 'only-tv');
   const aAspect = actionBtn('aspect', 'Formato', () => cycleAspect());
   const aAudio = actionBtn('audio', 'Audio', () => cycleAudio(), 'hidden');
   const aAir = actionBtn('airplay', 'AirPlay', () => pickAirPlay(), 'hidden');
   const aVer = actionBtn('layers', 'Versiones', () => showVersions(), 'hidden');
   const aSubs = actionBtn('subtitles', 'Subtítulos', () => cycleSubs(), 'hidden');
   const aSleep = actionBtn('moon', 'Temporizador', () => openSleepMenu(programmeEnd));
+  const aMute = actionBtn('mute', 'Activar sonido', () => unmute(), 'hidden');
   const aNext = actionBtn('next', 'Siguiente', () => go(1));
   const aFav = actionBtn('starOutline', 'Favorito', () => toggleFavorite(channel), 'player-actfav');
-  const tvActions = h('div', { class: 'player-tvactions' }, aPrev.btn, aNext.btn, aList.btn, aFav.btn, aVer.btn, aAspect.btn, aAudio.btn, aSubs.btn, aSleep.btn, aAir.btn);
+  const tvActions = h('div', { class: 'player-tvactions' }, aPrev.btn, aNext.btn, aList.btn, aFav.btn, aVer.btn, aAspect.btn, aAudio.btn, aSubs.btn, aSleep.btn, aMute.btn, aAir.btn);
 
-  const bottom = h('div', { class: 'player-bottom' }, controls, tvBand, tvActions, bandClock);
+  const bottom = h('div', { class: 'player-bottom' }, tvBand, tvActions, bandClock);
 
   /* TV: rótulo compacto al cambiar de canal con los controles ocultos, número tecleado y panel lateral. */
   const zapNum = h('span', { class: 'zap-num' });
@@ -303,7 +248,6 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   });
   cleanups.push(() => player.setOnSubtitle(null));
   function paintSleep(): void {
-    sleepText.textContent = sleepLabel();
     aSleep.label.textContent = sleepLabel();
   }
   cleanups.push(onSleepChange(paintSleep));
@@ -364,9 +308,6 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   const airplay: AirPlayController | null = createAirPlay(window, video, (st) => {
     if (destroyed) return;
     airplayWireless = st.wireless;
-    airplayBtn.classList.toggle('hidden', !st.available && !st.wireless);
-    airplayBtn.classList.toggle('is-active', st.wireless);
-    airplayBtn.setAttribute('aria-pressed', st.wireless ? 'true' : 'false');
     aAir.btn.classList.toggle('hidden', !st.available && !st.wireless);
     aAir.btn.classList.toggle('is-active', st.wireless);
     aAir.btn.setAttribute('aria-pressed', st.wireless ? 'true' : 'false');
@@ -378,14 +319,8 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     } else {
       scheduleHide();
     }
-    airplayStatus();
   });
   if (airplay) cleanups.push(() => airplay.destroy());
-
-  function airplayStatus(): void {
-    airplayBtn.title = airplayWireless ? AIRPLAY_ACTIVE_MESSAGE : 'AirPlay';
-    airplayBtn.setAttribute('aria-label', airplayWireless ? AIRPLAY_ACTIVE_MESSAGE : 'AirPlay');
-  }
 
   function pickAirPlay(): void {
     if (!airplay) return;
@@ -419,15 +354,11 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     nowNextSlot.textContent = '';
     updateFavIcon();
     const multi = list.length > 1;
-    prevBtn.disabled = !multi;
-    nextBtn.disabled = !multi;
     aPrev.btn.disabled = !multi;
     aNext.btn.disabled = !multi;
     aList.btn.disabled = !multi;
     const n = versionCount(channel);
-    verBtn.classList.toggle('hidden', n < 2);
     aVer.btn.classList.toggle('hidden', n < 2);
-    verLabel.textContent = 'Versiones (' + n + ')';
     aVer.label.textContent = 'Versiones (' + n + ')';
   }
 
@@ -512,8 +443,6 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   }
 
   function setPlayIcons(playing: boolean): void {
-    playIcon.classList.toggle('hidden', playing);
-    pauseIcon.classList.toggle('hidden', !playing);
     tvPlayIcon.classList.toggle('hidden', playing);
     tvPauseIcon.classList.toggle('hidden', !playing);
   }
@@ -526,19 +455,13 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
 
   function updateAspectLabel(): void {
     const a = player.getAspect();
-    aspectLabel.textContent = ASPECT_LABEL[a] || 'Ajustar';
-    aspectBtn.setAttribute('aria-label', 'Aspecto: ' + (ASPECT_LABEL[a] || 'Ajustar') + '. Pulsa para cambiar');
     aAspect.label.textContent = 'Formato: ' + (ASPECT_LABEL[a] || 'Ajustar');
     aAspect.btn.setAttribute('aria-label', 'Formato de imagen: ' + (ASPECT_LABEL[a] || 'Ajustar') + '. Pulsa para cambiar');
   }
 
+  /** Sin botón de volumen (lo lleva el aparato): solo aparece si se guardó bajo o en silencio, para poder devolverlo. */
   function updateVolumeUi(): void {
-    const muted = video.muted || video.volume === 0;
-    volIcon.classList.toggle('hidden', muted);
-    muteIcon.classList.toggle('hidden', !muted);
-    muteBtn.setAttribute('aria-label', muted ? 'Activar sonido' : 'Silenciar');
-    const v = Math.round(video.volume * 100);
-    if (String(v) !== volume.value) volume.value = String(v);
+    aMute.btn.classList.toggle('hidden', !video.muted && video.volume === 1);
   }
 
   /* ---------------- visibilidad y foco ---------------- */
@@ -553,7 +476,7 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
       for (let i = 0; i < order.length && !target; i++) if (canFocus(order[i])) target = order[i];
     }
     if (!target && canFocus(lastCtl)) target = lastCtl;
-    if (!target) target = canFocus(playBtn) ? playBtn : tvPlayBtn;
+    if (!target) target = tvPlayBtn;
     try {
       target.focus();
     } catch (_e) {
@@ -671,9 +594,10 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     showUi();
   }
 
-  function toggleMute(): void {
-    player.toggleMute();
-    persistVolume();
+  function unmute(): void {
+    if (video.muted) player.toggleMute();
+    player.setVolume(1);
+    updateSettings({ volume: Math.round(video.volume * 100) / 100, muted: video.muted });
     showUi();
   }
 
@@ -682,6 +606,7 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     const next = ASPECTS[(cur + 1) % ASPECTS.length];
     player.setAspect(next);
     updateAspectLabel();
+    if (!isTv()) toast(aAspect.label.textContent || '', { kind: 'info', duration: 1500 });
     updateSettings({ aspect: next });
     showUi();
   }
@@ -695,15 +620,6 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     player.setAudioTrack(next.id);
     toast('Audio: ' + next.label, { kind: 'info', duration: 2000 });
     showUi();
-  }
-
-  function persistVolume(): void {
-    window.clearTimeout(persistTimer);
-    persistTimer = window.setTimeout(() => {
-      persistTimer = 0;
-      if (destroyed) return;
-      updateSettings({ volume: Math.round(video.volume * 100) / 100, muted: video.muted });
-    }, 400);
   }
 
   /* ---------------- estado del motor ---------------- */
@@ -762,24 +678,19 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
 
     // audio
     const multi = st.audioTracks.length > 1;
-    audioBtn.classList.toggle('hidden', !multi);
     aAudio.btn.classList.toggle('hidden', !multi);
     if (multi) {
       let active = st.audioTracks[0];
       for (let i = 0; i < st.audioTracks.length; i++) if (st.audioTracks[i].active) active = st.audioTracks[i];
-      audioLabel.textContent = active.label;
-      audioBtn.setAttribute('aria-label', 'Pista de audio: ' + active.label + '. Pulsa para cambiar');
       aAudio.label.textContent = 'Audio: ' + active.label;
       aAudio.btn.setAttribute('aria-label', 'Pista de audio: ' + active.label + '. Pulsa para cambiar');
     }
 
     const subs = st.subtitleTracks;
-    subsBtn.classList.toggle('hidden', subs.length === 0);
     aSubs.btn.classList.toggle('hidden', subs.length === 0);
     if (subs.length > 0) {
       let on = '';
       for (let i = 0; i < subs.length; i++) if (subs[i].active) on = subs[i].label;
-      subsLabel.textContent = on || 'Subtítulos';
       aSubs.label.textContent = 'Subtítulos: ' + (on || 'no');
     }
 
@@ -984,21 +895,8 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
   el.addEventListener('focusin', onFocusIn);
   cleanups.push(() => el.removeEventListener('focusin', onFocusIn));
 
-  const onVolInput = (): void => {
-    player.setVolume(Number(volume.value) / 100);
-    persistVolume();
-    scheduleHide();
-  };
-  volume.addEventListener('input', onVolInput);
-  const onVolChange = (): void => {
-    updateVolumeUi();
-    persistVolume();
-  };
-  video.addEventListener('volumechange', onVolChange);
-  cleanups.push(() => {
-    volume.removeEventListener('input', onVolInput);
-    video.removeEventListener('volumechange', onVolChange);
-  });
+  video.addEventListener('volumechange', updateVolumeUi);
+  cleanups.push(() => video.removeEventListener('volumechange', updateVolumeUi));
 
   // El vídeo también cambia de estado play/pause por sí solo: refresca el icono.
   const onVideoPlayPause = (): void => {
@@ -1101,10 +999,8 @@ export function createPlayerView(opts: PlayerViewOptions): PlayerView {
     },
     destroy() {
       if (destroyed) return;
-      if (persistTimer) updateSettings({ volume: Math.round(video.volume * 100) / 100, muted: video.muted });
       destroyed = true;
       window.clearTimeout(hideTimer);
-      window.clearTimeout(persistTimer);
       for (let i = 0; i < cleanups.length; i++) {
         try {
           cleanups[i]();

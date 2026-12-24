@@ -1,15 +1,13 @@
 /**
- * Shell móvil (iPhone / Android): cabecera con el selector de lista activa, tabs inferiores
- * Canales / Grupos / Favoritos / Ajustes, "Continuar viendo", búsqueda con debounce, recientes y listas virtuales.
+ * Shell móvil (iPhone / Android), con el mismo aspecto que la tele: cabecera y menú inferior azul tinta sobre papel.
  *
- * - Canales: tarjeta "Continuar viendo", búsqueda (200 ms), botón de recientes y la lista completa.
- * - Grupos: lista de grupos; al abrir uno se ven sus canales con cabecera "Atrás".
- * - Favoritos: con estado vacío que lleva de vuelta a los canales.
- * - Ajustes: monta la página 'settings' (T13) dentro de la pestaña si está registrada; mientras tanto ofrece
- *   Listas, Añadir lista y un "Acerca de" básico, sin botones muertos.
+ * - Inicio: la misma pantalla que en la tele (createTvHome): partidos, «Seguir viendo», cuenta, Guía y Listas.
+ * - En directo: Todos / Grupos / Favoritos, búsqueda (200 ms), recientes y listas virtuales.
+ * - Películas y Series: la página del catálogo montada dentro de la pestaña (solo si la lista las trae).
+ * - Ajustes: monta la página 'settings' dentro de la pestaña si está registrada.
  *
  * "Atrás" del sistema (gesto de iOS) pasa por handleBack: sale del grupo, de recientes o de la búsqueda y,
- * desde otra pestaña, vuelve a Canales; main.ts se encarga de no salir de la app.
+ * desde otra pestaña, vuelve a Inicio; main.ts se encarga de no salir de la app.
  * Al cambiar de modo en vivo la pestaña y el grupo se recuerdan para el siguiente montaje.
  */
 import type { Channel, SortSetting } from '../types';
@@ -23,7 +21,6 @@ import {
   getGroups,
   getHiddenChannelCount,
   getHiddenGroups,
-  getLastChannel,
   getLists,
   getRecentChannels,
   getSort,
@@ -39,11 +36,9 @@ import {
 } from '../state';
 import { hasVod } from '../vod';
 import { clear, h, icon } from './dom';
-import { brandWordmark } from './brand';
 import type { IconName } from './dom';
 import { openDialog } from './dialog';
 import type { DialogHandle } from './dialog';
-import { createLogo, updateLogo } from './logo';
 import { toast } from './toast';
 import { MOBILE_ROW_PITCH, createVirtualList } from './virtualList';
 import type { VirtualList } from './virtualList';
@@ -63,22 +58,35 @@ import {
 import type { AppContext, GroupItem, Shell } from './shared';
 import { openImportPage } from './importView';
 import { createSortBar } from './sortBar';
+import { createTvHome } from './tvHome';
 import { createGroupToolbar, openGroupActions, openGroupsManager } from './groupsView';
 import './mobilePlayer';
 
-type Tab = 'channels' | 'groups' | 'favorites' | 'settings';
+type Live = 'channels' | 'groups' | 'favorites';
+type Tab = 'home' | Live | 'movies' | 'series' | 'settings';
 
 const SEARCH_DEBOUNCE = 200;
 
-const TABS: Array<{ id: Tab; label: string; icon: IconName }> = [
-  { id: 'channels', label: 'Canales', icon: 'tv' },
-  { id: 'groups', label: 'Grupos', icon: 'folder' },
-  { id: 'favorites', label: 'Favoritos', icon: 'star' },
+/** Menú inferior. «En directo» reúne tres vistas: abre la última usada. */
+const TABS: Array<{ id: 'home' | 'live' | 'movies' | 'series' | 'settings'; label: string; icon: IconName }> = [
+  { id: 'home', label: 'Inicio', icon: 'home' },
+  { id: 'live', label: 'En directo', icon: 'tv' },
+  { id: 'movies', label: 'Películas', icon: 'film' },
+  { id: 'series', label: 'Series', icon: 'series' },
   { id: 'settings', label: 'Ajustes', icon: 'settings' },
 ];
+const LIVE: Array<{ id: Live; label: string }> = [
+  { id: 'channels', label: 'Todos' },
+  { id: 'groups', label: 'Grupos' },
+  { id: 'favorites', label: 'Favoritos' },
+];
+
+function isLive(t: Tab): t is Live {
+  return t === 'channels' || t === 'groups' || t === 'favorites';
+}
 
 /** Memoria entre montajes: al cambiar TV <-> móvil en vivo se vuelve a la misma pestaña y grupo. */
-const mem: { tab: Tab; group: string | null } = { tab: 'channels', group: null };
+const mem: { tab: Tab; live: Live; group: string | null } = { tab: 'home', live: 'channels', group: null };
 
 function errText(e: unknown): string {
   return e && typeof e === 'object' && typeof (e as { message?: unknown }).message === 'string' ? (e as Error).message : 'error';
@@ -97,7 +105,6 @@ export function createMobileShell(app: AppContext): Shell {
   let results: Channel[] = [];
   let searchTimer = 0;
   let lastAll: Channel[] = [];
-  let contChannel: Channel | null = null;
   let hiddenView = false;
   let hiddenChannels: Channel[] = [];
   let hiddenToken = 0;
@@ -105,6 +112,10 @@ export function createMobileShell(app: AppContext): Shell {
   let settingsDestroy: (() => void) | null = null;
   let settingsFallback: HTMLElement | null = null;
   const tabBtns: { [id: string]: HTMLButtonElement } = {};
+  const liveBtns: { [id: string]: HTMLButtonElement } = {};
+  /** Catálogo montado: «id de lista + pestaña», y cómo desmontarlo. */
+  let vodKey = '';
+  let vodDestroy: (() => void) | null = null;
 
   if (group !== null && getGroupChannels(group).length === 0) group = null;
 
@@ -126,31 +137,10 @@ export function createMobileShell(app: AppContext): Shell {
   const header = h(
     'header',
     { class: 'm-header' },
-    h('div', { class: 'm-brand' }, brandWordmark(16)),
     h('div', { class: 'm-headrow' }, backBtn, h('div', { class: 'm-titlebox' }, title, sub), chip),
   );
 
   /* ---------------- herramientas de Canales ---------------- */
-  const contLogo = createLogo();
-  const contName = h('span', { class: 'm-cont-name' });
-  const contBtn = h(
-    'button',
-    {
-      class: 'm-continue hidden',
-      attrs: { type: 'button' },
-      on: {
-        click: () => {
-          if (!contChannel) return;
-          const rec = getRecentChannels();
-          play(contChannel, rec.indexOf(contChannel) >= 0 ? rec : getAllChannels());
-        },
-      },
-    },
-    contLogo,
-    h('span', { class: 'm-cont-body' }, h('span', { class: 'm-cont-label', text: 'Continuar viendo' }), contName),
-    icon('play', { size: 28 }),
-  );
-
   const searchInput = h('input', {
     class: 'input',
     attrs: {
@@ -182,14 +172,11 @@ export function createMobileShell(app: AppContext): Shell {
   const tools = h(
     'div',
     { class: 'm-tools' },
-    contBtn,
     h(
       'div',
       { class: 'm-links' },
       h('button', { class: 'btn', attrs: { type: 'button', 'data-focus-key': 'm-guide' }, on: { click: () => app.openPage('guide') } }, icon('calendar', { size: 20 }), 'Guía'),
       h('button', { class: 'btn', attrs: { type: 'button', 'data-focus-key': 'm-sports' }, on: { click: () => app.openPage('sports') } }, icon('ball', { size: 20 }), 'Deportes'),
-      hasVod(getActiveList()) ? h('button', { class: 'btn', attrs: { type: 'button', 'data-focus-key': 'm-movies' }, on: { click: () => app.openPage('movies') } }, icon('film', { size: 20 }), 'Películas') : null,
-      hasVod(getActiveList()) ? h('button', { class: 'btn', attrs: { type: 'button', 'data-focus-key': 'm-series' }, on: { click: () => app.openPage('series') } }, icon('series', { size: 20 }), 'Series') : null,
     ),
     h('div', { class: 'm-searchrow' }, h('div', { class: 'searchbar' }, icon('search'), searchInput, clearBtn), recBtn),
   );
@@ -201,8 +188,10 @@ export function createMobileShell(app: AppContext): Shell {
   const chEl = h('div', { class: 'm-list hidden', attrs: { 'aria-label': 'Canales' } });
   const grpEl = h('div', { class: 'm-list hidden', attrs: { 'aria-label': 'Grupos' } });
   const emptyHost = h('div', { class: 'm-empty hidden' });
+  const home = createTvHome(app, { openLive: () => selectTab(mem.live) });
+  const vodHost = h('div', { class: 'm-vod page-body hidden' });
   const settingsHost = h('div', { class: 'm-settings page-body hidden' });
-  const stage = h('main', { class: 'm-stage' }, chEl, grpEl, emptyHost, settingsHost);
+  const stage = h('main', { class: 'm-stage' }, home.el, vodHost, chEl, grpEl, emptyHost, settingsHost);
 
   /* ---------------- tabs ---------------- */
   const tabbar = h('nav', { class: 'tabbar', attrs: { 'aria-label': 'Secciones' } });
@@ -210,7 +199,7 @@ export function createMobileShell(app: AppContext): Shell {
     const d = TABS[i];
     const b = h(
       'button',
-      { class: 'tab', attrs: { type: 'button', 'data-focus-key': 'tab:' + d.id }, on: { click: () => selectTab(d.id) } },
+      { class: 'tab', attrs: { type: 'button', 'data-focus-key': 'tab:' + d.id }, on: { click: () => selectTab(d.id === 'live' ? (isLive(tab) ? tab : mem.live) : d.id) } },
       icon(d.icon, { size: 24 }),
       h('span', { class: 'tab-label', text: d.label }),
     );
@@ -218,7 +207,13 @@ export function createMobileShell(app: AppContext): Shell {
     tabbar.appendChild(b);
   }
 
-  const el = h('div', { class: 'm-app no-ring', attrs: { tabindex: -1 } }, header, tools, sortBar.el, groupTools.el, stage, tabbar);
+  const liveBar = h('div', { class: 'seg m-live', attrs: { role: 'group', 'aria-label': 'Canales en directo' } });
+  LIVE.forEach((d) => {
+    liveBtns[d.id] = h('button', { class: 'seg-btn', text: d.label, attrs: { type: 'button', 'data-focus-key': 'live:' + d.id }, on: { click: () => selectTab(d.id) } });
+    liveBar.appendChild(liveBtns[d.id]);
+  });
+
+  const el = h('div', { class: 'm-app no-ring', attrs: { tabindex: -1 } }, header, liveBar, tools, sortBar.el, groupTools.el, stage, tabbar);
 
   const chVl: VirtualList<Channel> = createVirtualList<Channel>(chEl, {
     rowHeight: MOBILE_ROW_PITCH,
@@ -277,16 +272,22 @@ export function createMobileShell(app: AppContext): Shell {
           return { t: 'Grupos ocultos', s: nh + (nh === 1 ? ' grupo' : ' grupos') + ' · ' + channelsLabel(getHiddenChannelCount()) };
         }
         const n = getGroups().length;
-        return { t: 'Grupos', s: n + (n === 1 ? ' grupo' : ' grupos') };
+        return { t: 'En directo', s: n + (n === 1 ? ' grupo' : ' grupos') };
       }
       case 'favorites':
-        return { t: 'Favoritos', s: channelsLabel(getFavoriteChannels().length) };
+        return { t: 'En directo', s: channelsLabel(getFavoriteChannels().length) };
+      case 'home':
+        return { t: 'Inicio', s: '' };
+      case 'movies':
+        return { t: 'Películas', s: '' };
+      case 'series':
+        return { t: 'Series', s: '' };
       case 'settings':
         return { t: 'Ajustes', s: '' };
       default:
-        if (query.trim()) return { t: 'Canales', s: results.length === 1 ? '1 canal encontrado' : formatInt(results.length) + ' canales encontrados' };
+        if (query.trim()) return { t: 'En directo', s: results.length === 1 ? '1 canal encontrado' : formatInt(results.length) + ' canales encontrados' };
         if (recentsOn) return { t: 'Recientes', s: channelsLabel(getRecentChannels().length) + ' · últimos vistos primero' };
-        return { t: 'Canales', s: channelsLabel(total) };
+        return { t: 'En directo', s: channelsLabel(total) };
     }
   }
 
@@ -303,38 +304,43 @@ export function createMobileShell(app: AppContext): Shell {
   }
 
   function renderTabs(): void {
-    for (const id in tabBtns) {
-      const on = id === tab;
-      tabBtns[id].classList.toggle('is-active', on);
-      if (on) tabBtns[id].setAttribute('aria-current', 'page');
-      else tabBtns[id].removeAttribute('aria-current');
-    }
+    const vod = hasVod(getActiveList());
+    const active = isLive(tab) ? 'live' : tab;
+    const mark = (btns: { [id: string]: HTMLButtonElement }, cur: string): void => {
+      for (const id in btns) {
+        btns[id].classList.toggle('is-active', id === cur);
+        if (id === cur) btns[id].setAttribute('aria-current', 'page');
+        else btns[id].removeAttribute('aria-current');
+      }
+    };
+    mark(tabBtns, active);
+    mark(liveBtns, tab);
+    tabBtns.movies.classList.toggle('hidden', !vod);
+    tabBtns.series.classList.toggle('hidden', !vod);
+    liveBar.classList.toggle('hidden', !isLive(tab));
+    header.classList.toggle('hidden', tab === 'home');
   }
 
   function renderTools(): void {
     const inChannels = tab === 'channels';
     tools.classList.toggle('hidden', !inChannels);
     if (!inChannels) return;
-    const last = getLastChannel();
-    const showCont = !recentsOn && !query.trim() && last !== null && getAllChannels().length > 0;
-    contChannel = showCont ? last : null;
-    contBtn.classList.toggle('hidden', !showCont);
-    if (showCont && last) {
-      updateLogo(contLogo, last.name, last.logo);
-      contName.textContent = last.name;
-      contBtn.setAttribute('aria-label', 'Continuar viendo ' + last.name);
-    }
     recBtn.classList.toggle('is-active', recentsOn);
     recBtn.setAttribute('aria-pressed', recentsOn ? 'true' : 'false');
     clearBtn.classList.toggle('hidden', searchInput.value === '');
   }
 
   function renderBody(keepScroll: boolean): void {
+    renderVod();
+    home.el.classList.toggle('hidden', tab !== 'home');
+    if (tab === 'home') home.refresh();
     let empty: HTMLElement | null = null;
     let showCh = false;
     let showGrp = false;
     const showSet = tab === 'settings';
-    if (showSet) {
+    if (tab === 'home' || tab === 'movies' || tab === 'series') {
+      // Su contenido ya está puesto: ni listas ni avisos de vacío.
+    } else if (showSet) {
       ensureSettings();
     } else if (tab === 'groups' && group === null && hiddenView && getHiddenGroups().length > 0) {
       showGrp = true;
@@ -370,9 +376,25 @@ export function createMobileShell(app: AppContext): Shell {
     }
   }
 
+  /** El catálogo de la pestaña: se monta al entrar y se rehace si cambia la lista activa. */
+  function renderVod(): void {
+    const l = getActiveList();
+    const key = (tab === 'movies' || tab === 'series') && l ? tab + l.id : '';
+    vodHost.classList.toggle('hidden', key === '');
+    if (key === vodKey) return;
+    vodKey = key;
+    if (vodDestroy) vodDestroy();
+    vodDestroy = null;
+    clear(vodHost);
+    const def = key ? getPage(tab) : null;
+    if (def) vodDestroy = def.mount(vodHost, app) || null;
+  }
+
   function render(keepScroll: boolean): void {
     if (destroyed) return;
+    if ((tab === 'movies' || tab === 'series') && !hasVod(getActiveList())) tab = 'home';
     mem.tab = tab;
+    if (isLive(tab)) mem.live = tab;
     mem.group = group;
     renderTabs();
     renderHeader();
@@ -736,11 +758,13 @@ export function createMobileShell(app: AppContext): Shell {
       render(ev === 'lists');
     } else if (ev === 'favorites') {
       renderHeader();
+      if (!isLive(tab)) return;
       if (tab === 'favorites') renderBody(true);
       else if (!chEl.classList.contains('hidden')) chVl.invalidate();
     } else if (ev === 'recents') {
       renderTools();
-      if (getSort() === 'recent' && !(tab === 'channels' && recentsOn) && tab !== 'settings' && !(tab === 'groups' && group === null)) {
+      if (!isLive(tab)) return;
+      if (getSort() === 'recent' && !(tab === 'channels' && recentsOn) && !(tab === 'groups' && group === null)) {
         // El orden "Último visto" cambia al reproducir: se rehace la lista (el reproductor la tapa).
         if (query.trim()) results = searchChannels(query);
         lastAll = getAllChannels();
@@ -772,8 +796,8 @@ export function createMobileShell(app: AppContext): Shell {
         else goBack();
         return true;
       }
-      if (tab !== 'channels') {
-        selectTab('channels');
+      if (tab !== 'home') {
+        selectTab('home');
         return true;
       }
       return false;
@@ -789,6 +813,8 @@ export function createMobileShell(app: AppContext): Shell {
       searchInput.removeEventListener('input', onSearchInput);
       searchInput.removeEventListener('keydown', onSearchKey);
       unsub();
+      home.destroy();
+      if (vodDestroy) vodDestroy();
       unhook();
       chVl.destroy();
       grpVl.destroy();

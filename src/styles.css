@@ -103,6 +103,9 @@
 
 /* Superficies oscuras del tema: el menú de la izquierda (tinta) y lo que va encima del vídeo. */
 html:not(.theme-contrast) .home-side,
+html.mode-mobile:not(.theme-contrast) .m-header,
+html.mode-mobile:not(.theme-contrast) .tabbar,
+html.mode-mobile:not(.theme-contrast) .page-header,
 html:not(.theme-contrast) .tv-cats,
 html.mode-tv:not(.theme-contrast) .vod-cats,
 html.mode-tv:not(.theme-contrast) .page[data-page='movies'] > .page-header,
@@ -1060,23 +1063,6 @@ textarea:focus,
   font-size: 1rem;
   font-variant-numeric: tabular-nums;
 }
-.player-controls {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.player-controls .btn {
-  margin: 0 6px;
-  background: rgba(23, 52, 75, 0.94);
-}
-.player-controls .btn-lg {
-  width: 64px;
-  height: 64px;
-}
-.mode-tv .player-controls .btn-lg {
-  width: 72px;
-  height: 72px;
-}
 .player.hide-ui .player-top,
 .player.hide-ui .player-bottom {
   visibility: hidden;
@@ -1481,17 +1467,6 @@ textarea:focus,
   font-size: 2.2rem;
   line-height: 1.1;
 }
-.m-brand {
-  display: flex;
-  align-items: center;
-  margin-bottom: 6px;
-  font-size: 0.9rem;
-}
-@media (max-height: 520px) {
-  .mode-mobile .m-brand {
-    display: none;
-  }
-}
 .welcome-card h1 {
   font-size: 2rem;
   margin-bottom: 12px;
@@ -1707,21 +1682,6 @@ textarea:focus,
 .player-fav.is-fav {
   color: var(--accent-text);
 }
-.player-controls {
-  flex-wrap: wrap;
-}
-.player-controls .btn {
-  margin: 4px 6px;
-}
-.player-controls .btn .icon:not(:only-child) {
-  margin-right: 8px;
-}
-.player-volume {
-  width: 150px;
-  min-height: 44px;
-  margin: 4px 10px;
-  background: transparent;
-}
 .player-status-icon {
   display: block;
   margin: 0 auto 10px;
@@ -1899,50 +1859,6 @@ html.mode-mobile,
   flex: none;
   padding: 8px var(--sar) 0 var(--sal);
 }
-.m-continue {
-  display: flex;
-  align-items: center;
-  width: calc(100% - 32px);
-  min-height: 60px;
-  margin: 0 16px 4px;
-  padding: 6px 14px 6px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-.m-continue .logo {
-  width: 44px;
-  height: 44px;
-  margin-right: 12px;
-}
-.m-continue > .icon {
-  flex: none;
-  margin-left: 8px;
-  color: var(--accent-text);
-}
-.m-cont-body {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: block;
-}
-.m-cont-label {
-  display: block;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--accent-text);
-}
-.m-cont-name {
-  display: block;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .m-searchrow {
   display: flex;
   align-items: center;
@@ -2001,8 +1917,7 @@ html.mode-mobile,
   border-color: var(--accent);
   color: var(--accent-ink);
 }
-.theme-contrast .m-recbtn,
-.theme-contrast .m-continue {
+.theme-contrast .m-recbtn {
   border-width: 2px;
 }
 
@@ -2106,7 +2021,6 @@ html.mode-mobile,
 
 /* --- Transiciones 140 ms (solo móvil; el bloque de movimiento reducido las anula) --- */
 .mode-mobile .m-chip,
-.mode-mobile .m-continue,
 .mode-mobile .m-recbtn,
 .mode-mobile .m-back,
 .mode-mobile .m-listopt {
@@ -2114,7 +2028,6 @@ html.mode-mobile,
   transition: background-color var(--t-fast) ease, transform var(--t-fast) ease;
 }
 .mode-mobile .m-chip:active,
-.mode-mobile .m-continue:active,
 .mode-mobile .m-recbtn:active,
 .mode-mobile .m-back:active,
 .mode-mobile .m-listopt:active {
@@ -2183,53 +2096,6 @@ html.mode-mobile,
 .mode-mobile .player-bottom {
   padding: 12px calc(var(--sar) + 12px) calc(var(--sab) + 16px) calc(var(--sal) + 12px);
 }
-.mode-mobile .player-controls {
-  flex-wrap: wrap;
-}
-.mode-mobile .player-controls .btn {
-  margin: 4px 6px;
-}
-.mode-mobile .player-controls .btn-icon {
-  width: 56px;
-  height: 56px;
-}
-.mode-mobile .player-controls .btn-lg {
-  width: 72px;
-  height: 72px;
-}
-.mode-mobile .player-controls .btn:not(.btn-icon) {
-  min-height: 48px;
-}
-.mode-mobile .player-controls > :nth-child(1) {
-  order: 1;
-}
-.mode-mobile .player-controls > :nth-child(2) {
-  order: 2;
-}
-.mode-mobile .player-controls > :nth-child(3) {
-  order: 3;
-}
-.mode-mobile .player-controls::after {
-  content: '';
-  order: 4;
-  flex: 0 0 100%;
-  height: 0;
-}
-.mode-mobile .player-controls > :nth-child(n + 4) {
-  order: 5;
-}
-.mode-mobile .player-controls > :nth-child(4) {
-  width: 48px;
-  height: 48px;
-}
-.mode-mobile .player-volume {
-  flex: 1 1 90px;
-  width: auto;
-  min-width: 80px;
-  max-width: 220px;
-  min-height: 44px;
-  margin: 4px 8px;
-}
 .mode-mobile .player-status .btn {
   min-height: 48px;
 }
@@ -2250,8 +2116,7 @@ html.mode-mobile,
   .mode-mobile .m-headrow {
     min-height: 44px;
   }
-  .mode-mobile .m-sub,
-  .mode-mobile .m-continue {
+  .mode-mobile .m-sub {
     display: none;
   }
   .mode-mobile .m-tools {
@@ -2278,17 +2143,6 @@ html.mode-mobile,
   .mode-mobile .player-bottom {
     padding-top: 12px;
     padding-bottom: calc(var(--sab) + 8px);
-  }
-  .mode-mobile .player-controls > :nth-child(1),
-  .mode-mobile .player-controls > :nth-child(2),
-  .mode-mobile .player-controls > :nth-child(3) {
-    order: 0;
-  }
-  .mode-mobile .player-controls::after {
-    display: none;
-  }
-  .mode-mobile .player-controls > :nth-child(n + 4) {
-    order: 0;
   }
   .mode-mobile .player-status-icon {
     display: none;
@@ -2907,8 +2761,7 @@ html.mode-mobile,
 }
 
 /* AirPlay activo: contorno ocre de 2px y texto ocre sobre fondo oscuro (no es la acción principal, que va rellena). */
-.player-airplay.is-active,
-.player-controls .player-airplay.is-active {
+.player-airplay.is-active {
   background: var(--bg);
   border: 2px solid var(--accent);
   color: var(--accent-text);
@@ -2942,13 +2795,8 @@ html.mode-mobile,
     height: 48px;
   }
 }
-.m-continue .logo.is-portrait {
-  width: 32px;
-  height: 48px;
-}
 
 /* Controles nativos (volumen, casillas) con el acento Tinta donde el navegador lo admite. */
-.player-volume,
 input[type='range'],
 input[type='checkbox'] {
   accent-color: var(--accent);
@@ -2965,8 +2813,7 @@ input[type='checkbox'] {
 }
 
 /* TV: el volumen se controla con el mando de la tele; sin botón de silencio ni barra de volumen en el reproductor. */
-.mode-tv .player-mute,
-.mode-tv .player-volume {
+.mode-tv .player-mute {
   display: none;
 }
 
@@ -3268,13 +3115,6 @@ input[type='checkbox'] {
 }
 
 /* Reproductor a pantalla completa: solo se escalan tamaños (comportamiento intacto). */
-.mode-tv .player-controls .btn-lg {
-  width: 3.4rem;
-  height: 3.4rem;
-}
-.mode-tv .player-controls .btn {
-  margin: 0.25rem 0.4rem;
-}
 .mode-tv .player-bottom {
   padding: 1rem 2rem 0.9rem;
 }
@@ -3396,9 +3236,7 @@ input[type='checkbox'] {
 }
 
 /* ---- Reproductor a pantalla completa: solo TV (en móvil lo exclusivo de TV queda oculto) ---- */
-.player-tvband,
-.player-tvactions,
-.player-tvplay,
+.mode-mobile .only-tv,
 .player-zap,
 .player-digits,
 .player-panel,
@@ -3407,7 +3245,6 @@ input[type='checkbox'] {
   display: none;
 }
 .mode-tv .ic-m,
-.mode-tv .player-controls,
 .mode-tv .player-top > .logo,
 .mode-tv .player-group,
 .mode-tv .player-nownext {
@@ -4560,15 +4397,15 @@ input[type='checkbox'] {
   height: 210px;
   margin: 0 0 16px;
 }
-.webvod .player-video {
-  width: 100%;
-  height: 100%;
-}
 .webvod-close {
   position: absolute;
   right: 16px;
   top: calc(var(--sat) + 16px);
   z-index: 3;
+}
+/* Deja libre la esquina: ahí pone iOS su botón de silencio. */
+.mode-mobile .webvod-close {
+  right: calc(var(--sar) + 64px);
 }
 .set-more {
   margin: 1rem 0;
@@ -5004,8 +4841,10 @@ input[type='checkbox'] {
 }
 
 /* ============================ U20. TINTA Y PAPEL ============================ */
-/* Encima del vídeo, en la tele, las barras son tarjetas claras: aquí vuelven los colores del papel. */
-html.mode-tv:not(.theme-contrast) .player-bottom,
+/* Encima del vídeo las barras son tarjetas claras: aquí vuelven los colores del papel. */
+html:not(.theme-contrast) .player-bottom,
+html:not(.theme-contrast) .player-x,
+html.mode-mobile:not(.theme-contrast) .player-top,
 html.mode-tv:not(.theme-contrast) .player-panel,
 html.mode-tv:not(.theme-contrast) .player-zap,
 html.mode-tv:not(.theme-contrast) .player-digits {
@@ -6098,4 +5937,484 @@ html.mode-tv:not(.theme-contrast) .player-digits {
 .theme-contrast.mode-tv .player-act .btn-label {
   border: 1px solid #FFFFFF;
   background: #000000;
+}
+
+/* ============================ U21. MÓVIL CON EL ASPECTO DE LA TELE ============================ */
+/* ---- Reproductor: la barra «Línea» y, arriba, cerrar (en la tele es el botón Atrás) ---- */
+.mode-mobile .player-bottom {
+  display: flex;
+  align-items: center;
+  left: calc(var(--sal) + 12px);
+  right: calc(var(--sar) + 12px);
+  bottom: calc(var(--sab) + 6px);
+  min-height: 60px;
+  padding: 6px 18px 6px 9px;
+  border-radius: 30px;
+  background: var(--surface);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.3);
+}
+.mode-mobile .player-tvband {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.mode-mobile .player-tvplay,
+.mode-mobile .player-act {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 40px;
+  min-width: 0;
+  height: 44px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--text);
+}
+.mode-mobile .player-tvplay {
+  width: 44px;
+  background: var(--surface-2);
+}
+.mode-mobile .player-tvplay .icon,
+.mode-mobile .player-act .icon {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+.mode-mobile .player-tvplay.hidden,
+.mode-mobile .player-act.hidden,
+.mode-mobile .player-act.only-tv {
+  display: none;
+}
+.mode-mobile .player-act:disabled {
+  opacity: 0.35;
+}
+.mode-mobile .player-actfav.is-fav .icon {
+  color: var(--accent-text);
+}
+/* El nombre se queda para VoiceOver; a la vista, solo el icono, como en la tele sin foco. */
+.mode-mobile .player-act .btn-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+.mode-mobile .player-band-logo {
+  flex: none;
+  width: 44px;
+  height: 34px;
+  margin: 0 0 0 10px;
+}
+.mode-mobile .band-info {
+  margin: 0 8px 0 12px;
+}
+.mode-mobile .band-line {
+  align-items: center;
+  font-size: 0.98rem;
+  line-height: 1.3;
+}
+.mode-mobile .band-r {
+  margin-left: 10px;
+  font-size: 0.82rem;
+}
+.mode-mobile .band-bar {
+  height: 4px;
+  margin: 6px 0 0;
+}
+.mode-mobile .player-tvactions {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+.mode-mobile .band-clock {
+  margin-left: 10px;
+  font-size: 1.1rem;
+}
+.mode-mobile .player-top {
+  right: auto;
+  max-width: 100%;
+  padding: calc(var(--sat) + 12px) 12px 0 calc(var(--sal) + 12px);
+  background: transparent;
+}
+.mode-mobile .player-top > .logo,
+.mode-mobile .player-top > .player-fav,
+.mode-mobile .player-top > .player-clock,
+.mode-mobile .player-top > .player-info {
+  display: none;
+}
+.mode-mobile .player-top > .btn-icon:first-child,
+.player-x {
+  flex: none;
+  width: 44px;
+  min-width: 0;
+  height: 44px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+.mode-mobile .player-top .icon {
+  margin: 0;
+}
+.player-x {
+  position: absolute;
+  left: calc(var(--sal) + 12px);
+  top: calc(var(--sat) + 12px);
+  z-index: 3;
+}
+.player.hide-ui .player-x {
+  visibility: hidden;
+}
+.webvod .player-status {
+  background: transparent;
+}
+/* Avance de la película: la línea de la barra y, encima, un tirador para el dedo. */
+.vod-line {
+  position: relative;
+  height: 18px;
+}
+.mode-mobile .vod-line .band-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 7px;
+  margin: 0;
+}
+.vod-seek {
+  position: absolute;
+  left: 0;
+  top: -9px;
+  width: 100%;
+  height: 36px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.vod-seek::-webkit-slider-runnable-track {
+  height: 36px;
+  background: transparent;
+}
+.vod-seek::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.vod-seek::-moz-range-track {
+  background: transparent;
+}
+.vod-seek::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  background: var(--accent);
+}
+/* En vertical no cabe todo en una fila: arriba lo que se ve, abajo los botones. */
+@media (max-width: 640px) {
+  .mode-mobile .player-bottom {
+    flex-wrap: wrap;
+    padding: 10px 14px 6px;
+    border-radius: 26px;
+  }
+  .mode-mobile .player-tvband {
+    flex: 1 1 100%;
+  }
+  .mode-mobile .player-tvactions {
+    flex: 1 1 0;
+    justify-content: space-between;
+    min-width: 0;
+    margin-top: 2px;
+  }
+}
+
+/* ---- Menú inferior y cabeceras azul tinta ---- */
+.mode-mobile .m-header,
+.mode-mobile .page-header {
+  border-bottom: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+.mode-mobile .m-header {
+  padding-top: calc(var(--sat) + 6px);
+}
+.mode-mobile .page-header {
+  padding: calc(var(--sat) + 6px) calc(var(--sar) + 16px) 12px calc(var(--sal) + 16px);
+}
+.mode-mobile .page-title {
+  font-size: 1.35rem;
+}
+.mode-mobile .page-body {
+  padding: 16px calc(var(--sar) + 16px) calc(var(--sab) + 20px) calc(var(--sal) + 16px);
+}
+.mode-mobile .page-back,
+.mode-mobile .m-chip {
+  border-color: transparent;
+  background: var(--glass);
+  color: var(--text);
+}
+.mode-mobile .m-chip {
+  border-radius: 22px;
+}
+.mode-mobile .tabbar {
+  padding: 6px calc(var(--sar) + 6px) calc(var(--sab) + 4px) calc(var(--sal) + 6px);
+  border-top: 0;
+  background: var(--bg);
+}
+.mode-mobile .tab {
+  min-height: 50px;
+  margin: 0 2px;
+  border-radius: 16px;
+  color: var(--text-2);
+}
+.mode-mobile .tab.is-active {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--accent-ink);
+}
+.mode-mobile .tab.hidden {
+  display: none;
+}
+.theme-contrast.mode-mobile .tabbar {
+  border-top: 1px solid var(--line);
+}
+/* Detrás de la hora y la batería, siempre azul tinta (iOS las pinta en blanco). El reproductor queda por encima. */
+.mode-mobile body::before {
+  content: '';
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  z-index: 400;
+  height: var(--sat);
+  background: #17344B;
+}
+.mode-mobile .m-live {
+  flex: none;
+  margin: 12px calc(var(--sar) + 16px) 0 calc(var(--sal) + 16px);
+}
+.mode-mobile .m-live .seg-btn {
+  flex: 1 1 0;
+  min-height: 40px;
+}
+.mode-mobile .m-live .seg-btn.is-active {
+  background: var(--sel);
+  color: var(--sel-ink);
+}
+.mode-mobile .sortbar-btn.is-active,
+.mode-mobile .vod-cat.is-active,
+.mode-mobile .vod-season.is-active {
+  border-color: transparent;
+  background: var(--sel);
+  color: var(--sel-ink);
+}
+.mode-mobile .m-links .btn,
+.mode-mobile .m-recbtn:not(.is-active) {
+  border-color: transparent;
+  background: var(--glass);
+  box-shadow: var(--shadow);
+}
+.mode-mobile .m-recbtn {
+  border-radius: 50%;
+}
+.m-vod.page-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-bottom: 0;
+}
+.m-vod.hidden {
+  display: none;
+}
+
+/* ---- Inicio ---- */
+.mode-mobile .home {
+  flex: 1 1 auto;
+  display: block;
+  height: auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.mode-mobile .home.hidden {
+  display: none;
+}
+.mode-mobile .home-side {
+  width: auto;
+  padding: calc(var(--sat) + 10px) calc(var(--sar) + 16px) 16px calc(var(--sal) + 16px);
+}
+.mode-mobile .home-side .brand {
+  margin: 0 0 12px;
+}
+.mode-mobile .home-acc {
+  padding: 0;
+}
+/* Lo demás del menú de la tele está abajo, en las pestañas. */
+.mode-mobile .home-menu {
+  order: 3;
+  display: flex;
+  margin: 14px 0 0;
+}
+.mode-mobile .home-item {
+  flex: 1 1 0;
+  justify-content: center;
+  height: 44px;
+  margin: 0;
+  border-radius: 22px;
+  background: var(--glass);
+  color: var(--text);
+  font-size: 1rem;
+}
+.mode-mobile .home-item .icon {
+  margin-right: 8px;
+}
+.mode-mobile .home-item + .home-item {
+  margin-left: 10px;
+}
+.mode-mobile .home-item[data-focus-key='home:live'],
+.mode-mobile .home-item[data-focus-key='home:movies'],
+.mode-mobile .home-item[data-focus-key='home:series'],
+.mode-mobile .home-item[data-focus-key='home:settings'] {
+  display: none;
+}
+.mode-mobile .home-item[data-focus-key='home:guide'] {
+  margin-left: 0;
+}
+.mode-mobile .home-body {
+  display: block;
+  padding: 18px calc(var(--sar) + 16px) 20px calc(var(--sal) + 16px);
+}
+.mode-mobile .home-h {
+  font-size: 1.35rem;
+}
+.mode-mobile .home-clock {
+  display: none;
+}
+.mode-mobile .home-hint {
+  padding: 1.3rem 1.2rem;
+  font-size: 1.05rem;
+}
+.mode-mobile .home-h2 {
+  margin-top: 1.4rem;
+}
+.mode-mobile .home-conts {
+  display: block;
+  margin: 0;
+}
+.mode-mobile .home-cont {
+  width: 100%;
+  margin: 0 0 10px;
+}
+.mode-mobile .home-more {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--accent-text);
+}
+.mode-mobile .home-hint .home-more {
+  width: auto;
+  background: var(--sel);
+  color: var(--sel-ink);
+}
+/* Partidos en un ancho de móvil: escudo encima del nombre y, en las líneas, la hora en su sitio. */
+.mode-mobile .ev-hero {
+  height: auto;
+  min-height: 12.5rem;
+  padding: 1rem;
+}
+.mode-mobile .ev-hero .ev-mid {
+  margin: 0.9rem 0;
+}
+.mode-mobile .ev-hero .ev-side:first-child,
+.mode-mobile .ev-hero .ev-side:last-child {
+  flex-direction: column;
+  justify-content: center;
+}
+.mode-mobile .ev-hero .ev-crest {
+  width: 3.8rem;
+  height: 3.8rem;
+}
+.mode-mobile .ev-hero .ev-team {
+  max-width: 100%;
+  margin: 0.5rem 0 0;
+  font-size: 1.12rem;
+}
+.mode-mobile .ev-hero .ev-title {
+  font-size: 1.3rem;
+  white-space: normal;
+}
+.mode-mobile .ev-hero .ev-vs {
+  margin: 0 0.5rem;
+  font-size: 0.95rem;
+}
+.mode-mobile .ev-line {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 3.6rem;
+  padding: 0.6rem 1rem;
+}
+.mode-mobile .ev-line .ev-names {
+  flex: 1 1 100%;
+}
+.mode-mobile .ev-line .ev-crest {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.mode-mobile .ev-line .ev-team {
+  margin: 0 0.4rem;
+}
+.mode-mobile .ev-line .ev-comp {
+  flex: 1 1 0;
+  width: auto;
+  margin: 0.2rem 0.6rem 0 0;
+  font-size: 0.88rem;
+}
+.mode-mobile .ev-line .ev-when {
+  width: auto;
+  margin-top: 0.2rem;
+  font-size: 0.88rem;
+}
+@media (min-width: 641px) {
+  .mode-mobile .home-conts {
+    display: flex;
+    margin: 0 -5px;
+  }
+  .mode-mobile .home-cont {
+    margin: 0 5px;
+  }
+}
+.theme-contrast.mode-mobile body::before {
+  background: #000000;
+}
+/* ---- Portada de una carrera: el logo de la competición donde irían los escudos ---- */
+.ev-league.is-big {
+  height: 3.4rem;
+  margin: 0 1.8rem 0 0;
+}
+.ev-league.is-big img {
+  max-width: 14rem;
+}
+.mode-mobile .ev-league.is-big {
+  height: 2.2rem;
+  margin: 0 0 0.9rem;
+}
+.mode-mobile .ev-race {
+  flex-direction: column;
+}
+.mode-mobile .ev-race .ev-title {
+  text-align: center;
 }

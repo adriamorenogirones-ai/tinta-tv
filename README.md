@@ -3,7 +3,7 @@
 Reproductor de listas M3U/IPTV, local y sin cuentas, pensado para dos destinos:
 
 - **Fire TV** (Fire OS antiguo, no Vega OS): como APK instalado con Downloader, o, de reserva, como PWA en el navegador Silk.
-- **iPhone**: como PWA instalada desde Safari, sin App Store.
+- **iPhone**: app propia instalada con Xcode (ver «iPhone») o PWA desde Safari, sin App Store.
 
 Tinta TV es solo un reproductor. No incluye, vende ni enlaza contenido de pago. La demostración usa únicamente la lista pública de [iptv-org](https://github.com/iptv-org/iptv) (`https://iptv-org.github.io/iptv/countries/es.m3u`) y, sin red, un M3U embebido de unos pocos canales públicos, de modo que la app nunca arranca vacía.
 
@@ -31,8 +31,8 @@ Tinta TV es solo un reproductor. No incluye, vende ni enlaza contenido de pago. 
   3. en el APK, **gestión desde el móvil** en la misma wifi (PIN de 6 dígitos, QR, 10 minutos);
   4. **panel de control** (`https://USUARIO.github.io/tinta-tv/#panel`): edita desde el ordenador, con formularios, el Gist secreto que siguen los aparatos (API de GitHub con tu token clásico `gist`; sin servidor propio). El archivo se guarda **cifrado con una contraseña** (AES-256-GCM + PBKDF2, `src/cryptoBox.ts`); cada aparato la guarda en Gestión a distancia.
 - Copia de seguridad `.json` (con o sin contraseñas) y exportación `.m3u`.
-- Modo TV (mando/D-pad, foco siempre visible): pantalla de inicio con TV en directo, Películas, Series, Guía, los próximos partidos elegidos y «seguir viendo», «TV en directo» en tres columnas con vista previa de vídeo (OK reproduce en la vista previa, OK otra vez amplía reutilizando el mismo vídeo) y reproductor con barra fina de una sola fila, panel de canales y teclado numérico; y modo móvil (táctil, safe-areas), tema claro «Tinta y papel» y alto contraste.
-- Escudos de Primera, Segunda y Primera Federación 2026/27 y logos de las dos ligas (`src/crests.ts`, `src/img/escudos`). Son marcas de sus clubes y de LaLiga; se usan solo para identificar los partidos. Cada verano hay que revisar ascensos y descensos.
+- Modo TV (mando/D-pad, foco siempre visible): pantalla de inicio con TV en directo, Películas, Series, Guía, los próximos partidos elegidos y «seguir viendo», «TV en directo» en tres columnas con vista previa de vídeo (OK reproduce en la vista previa, OK otra vez amplía reutilizando el mismo vídeo) y reproductor con barra fina de una sola fila, panel de canales y teclado numérico; y modo móvil (táctil, safe-areas), tema claro «Tinta y papel» y alto contraste, a mano o solo («Sistema»: modo oscuro en el móvil, puesta de sol en la tele).
+- Escudos de Primera, Segunda y Primera Federación 2026/27 y logos de las dos ligas y de la Fórmula 1 (`src/crests.ts`, `src/img/escudos`). Son marcas de sus clubes y de LaLiga; se usan solo para identificar los partidos. Cada verano hay que revisar ascensos y descensos.
 - Películas y series de listas Xtream (`src/vod.ts`, `src/vodPlay.ts`, `src/ui/vodView.ts`): categorías, buscador, ficha, episodios y «seguir viendo». En el APK las abre un reproductor nativo con Media3/ExoPlayer (`VodActivity.java`, `TintaVodPlugin.java`), porque el WebView de Fire TV no abre MKV ni sonido AC3/E-AC3.
 - PWA instalable con modo sin conexión para la interfaz, y APK de Android/Fire TV (Capacitor).
 

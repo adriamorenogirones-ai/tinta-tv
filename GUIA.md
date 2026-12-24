@@ -77,7 +77,21 @@ Funciona igual, con las limitaciones de un navegador (ver [problemas frecuentes]
 
 ## 2. Instalar en el iPhone
 
-En el iPhone no hay APK ni App Store: se instala como **aplicación web** desde Safari.
+### Opción A: la app (recomendada)
+
+Reproduce los canales `http` de los proveedores, que Safari bloquea. Se instala desde un Mac con **Xcode** y una cuenta de Apple normal, gratis:
+
+1. En Xcode, **Settings > Apple Accounts**: entra con tu cuenta de Apple.
+2. Conecta el iPhone con el cable, desbloquéalo y pulsa **Confiar**.
+3. En el iPhone, **Ajustes > Privacidad y seguridad > Modo de desarrollador**: actívalo y reinicia.
+4. Instálala con `scripts/iphone.sh preparar` y `~/Library/TintaBuild/iphone/iphone.sh instalar`.
+5. La primera vez, en **Ajustes > General > VPN y gestión de dispositivos**, confía en tu cuenta.
+
+Con una cuenta gratuita, Apple la hace caducar a los **7 días**: se repite el paso 4 y las listas siguen ahí. Al abrir un canal, una película o una serie la pantalla se pone sola en horizontal. Las películas MKV no se ven en el iPhone.
+
+### Opción B: aplicación web
+
+Se instala desde Safari. Solo sirve para listas que den los canales por `https`.
 
 1. Hace falta que Tinta TV esté publicado en una dirección que empiece por **https://** (con candado). Si empieza por `http://`, no se puede instalar.
 2. Abre esa dirección en **Safari** (no en otro navegador).
@@ -157,6 +171,13 @@ Si tu lista es de tipo **Xtream** y tu proveedor las incluye, en el inicio apare
 ### Guía y deportes
 
 En **Guía** ves qué dan ahora y más tarde: flechas para moverte, **OK** para verlo. Arriba puedes buscar un programa o un equipo. En **Elegir deportes** marcas tus competiciones y solo esas salen en el inicio.
+
+### Tema
+
+En **Ajustes > Pantalla > Tema**, **Sistema** cambia solo entre «Tinta y papel» y «Alto contraste»:
+
+- **En el iPhone**, cuando pasa a modo oscuro. Para que sea al ponerse el sol: **Ajustes > Pantalla y brillo > Automático** y, en Opciones, **De la puesta de sol al amanecer**. Es el mismo horario que puede llevar Night Shift, que ninguna app puede leer.
+- **En la tele**, al ponerse y al salir el sol. Lo calcula con la fecha y la zona horaria del aparato.
 
 ### Temporizador
 

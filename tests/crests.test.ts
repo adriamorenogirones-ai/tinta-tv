@@ -39,6 +39,8 @@ describe('escudos', () => {
     expect(leagueUrl('laliga')).toContain('liga-laliga');
     expect(leagueUrl('segunda')).toContain('liga-segunda');
     expect(leagueUrl('champions')).toBe('');
+    expect(leagueUrl('f1', 'Fórmula 1 · GP de España')).toContain('liga-f1');
+    expect(leagueUrl('f1', 'Fórmula 2')).toBe('');
   });
 });
 

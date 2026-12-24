@@ -1,5 +1,5 @@
 /**
- * Pantalla de inicio de TV: menú a la izquierda, los partidos de las competiciones elegidas en grande a la derecha y,
+ * Pantalla de inicio (en la tele y, recolocada por CSS, en la pestaña Inicio del móvil): menú a la izquierda, los partidos de las competiciones elegidas en grande a la derecha y,
  * abajo, la lista en uso y lo que se estaba viendo. Sin scroll vertical; todo en rem. Atrás aquí no hace nada propio:
  * main.ts pide la confirmación de salida.
  */

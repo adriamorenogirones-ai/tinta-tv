@@ -146,7 +146,7 @@ export interface GroupDeleteSnapshot {
 }
 
 export type ModeSetting = 'auto' | 'tv' | 'mobile';
-export type ThemeSetting = 'dark' | 'contrast';
+export type ThemeSetting = 'dark' | 'contrast' | 'system';
 export type FontSizeSetting = 'normal' | 'large';
 export type SortSetting = 'name' | 'group' | 'recent';
 export type AspectSetting = 'fit' | 'fill' | '16:9';

@@ -1,4 +1,4 @@
-/** Escudos de Primera, Segunda y Primera Federación (temporada 2026/27) y logos de las dos ligas, por el nombre con el que salen en la guía. */
+/** Escudos de Primera, Segunda y Primera Federación (temporada 2026/27) y logos de las dos ligas y de la Fórmula 1, por el nombre con el que salen en la guía. */
 import { fold } from './tvLogic';
 
 const FILES = import.meta.glob<string>('./img/escudos/*.png', { eager: true, query: '?url', import: 'default' });
@@ -108,7 +108,8 @@ export function crestUrl(team: string, sport: string): string {
   return f ? file(f) : '';
 }
 
-/** Logo de la competición (solo LaLiga EA Sports y LaLiga Hypermotion). */
-export function leagueUrl(sport: string): string {
-  return sport === 'laliga' || sport === 'segunda' ? file('liga-' + sport) : '';
+/** Logo de la competición: LaLiga EA Sports, LaLiga Hypermotion y Fórmula 1 (no el de F2 y F3, que van en el mismo apartado). */
+export function leagueUrl(sport: string, comp = ''): string {
+  if (sport === 'f1' && /\bf(?:ormula|órmula)? ?[23]\b/i.test(comp)) return '';
+  return sport === 'laliga' || sport === 'segunda' || sport === 'f1' ? file('liga-' + sport) : '';
 }

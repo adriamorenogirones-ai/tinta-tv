@@ -21,7 +21,7 @@ cd "$W"
 EQUIPO=$(defaults read com.apple.dt.Xcode IDEProvisioningTeams 2>/dev/null | sed -nE 's/.*teamID = "?([A-Z0-9]{10})"?;.*/\1/p' | head -1 || true)
 [[ -n "$EQUIPO" ]] || { echo "Falta entrar con el Apple ID en Xcode > Settings > Apple Accounts"; exit 3; }
 xcrun devicectl list devices --json-output dispositivos.json >/dev/null
-MOVIL=$(python3 -c 'import json; print(next((d["hardwareProperties"]["udid"] for d in json.load(open("dispositivos.json"))["result"]["devices"] if d["hardwareProperties"].get("deviceType")=="iPhone" and d["connectionProperties"].get("pairingState")=="paired"),""))')
+MOVIL=$(python3 -c 'import json; print(next((d["hardwareProperties"]["udid"] for d in json.load(open("dispositivos.json"))["result"]["devices"] if d["hardwareProperties"].get("deviceType")=="iPhone" and d["hardwareProperties"].get("reality")=="physical" and d["connectionProperties"].get("pairingState")=="paired"),""))')
 rm -f dispositivos.json
 [[ -n "$MOVIL" ]] || { echo "No veo el iPhone: conéctalo y pulsa Confiar"; exit 4; }
 # Sin el perfil anterior Xcode pide uno nuevo, que vuelve a durar 7 días.

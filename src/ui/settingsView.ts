@@ -229,6 +229,7 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
     options: [
       { value: 'dark', label: 'Tinta y papel' },
       { value: 'contrast', label: 'Alto contraste' },
+      { value: 'system', label: 'Sistema' },
     ],
     get: () => getSettings().theme,
     set: (v, label) => {
@@ -262,7 +263,7 @@ export function mountSettingsPage(host: HTMLElement, app: AppContext): () => voi
   });
   const screenPanel = panel(
     'Pantalla',
-    row('Tema', 'Alto contraste: negro puro, texto blanco y bordes marcados.', () => add(themeSeg)),
+    row('Tema', app.mode() === 'tv' ? 'Sistema: tinta y papel de día y alto contraste al ponerse el sol.' : 'Sistema: alto contraste cuando el aparato pasa a modo oscuro.', () => add(themeSeg)),
     row('Tamaño del texto', '', () => add(fontSeg)),
     row('Orden de los canales', '', () => add(sortSeg)),
   );

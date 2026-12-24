@@ -5,7 +5,7 @@ import type { LastChannel, Settings } from './types';
 export const SETTINGS_KEY = 'canal.settings.v1';
 
 const MODES = ['auto', 'tv', 'mobile'];
-const THEMES = ['dark', 'contrast'];
+const THEMES = ['dark', 'contrast', 'system'];
 const FONTS = ['normal', 'large'];
 const SORTS = ['name', 'group', 'recent'];
 const ASPECTS = ['fit', 'fill', '16:9'];

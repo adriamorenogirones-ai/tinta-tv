@@ -1,0 +1,45 @@
+# Abre un rato la descarga de las apps de la tele y la vuelve a cerrar sola.
+# Las apps están en una publicación en borrador ("tele"): mientras lo es, solo la ve el dueño del repositorio.
+name: Abrir descarga para una tele
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutos:
+        description: Minutos que estará abierta
+        default: '30'
+  push:
+    branches: ['claude/tele-**']
+
+permissions:
+  contents: write
+
+concurrency: tele
+
+jobs:
+  abrir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    env:
+      GH_TOKEN: ${{ github.token }}
+      API: repos/${{ github.repository }}
+      MINUTOS: ${{ inputs.minutos || '30' }}
+    steps:
+      - name: Abrir
+        run: |
+          id=$(gh api "$API/releases" --jq '.[] | select(.tag_name=="tele") | .id' | head -1)
+          test -n "$id"
+          echo "ID=$id" >> "$GITHUB_ENV"
+          gh api -X PATCH "$API/releases/$id" -F draft=false -F prerelease=true -f make_latest=false --silent
+          echo "Descarga abierta"
+      - name: Esperar
+        run: |
+          case "$MINUTOS" in ''|*[!0-9]*) MINUTOS=30;; esac
+          if [ "$MINUTOS" -gt 60 ]; then MINUTOS=60; fi
+          sleep $((MINUTOS * 60))
+      - name: Cerrar
+        if: always()
+        run: |
+          gh api -X PATCH "$API/releases/$ID" -F draft=true --silent
+          gh api -X DELETE "$API/git/refs/tags/tele" --silent || true
+          echo "Descarga cerrada"

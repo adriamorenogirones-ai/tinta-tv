@@ -52,7 +52,7 @@
         </provider>
     </application>
 
-    <!-- Fire TV / Android TV: sin pantalla táctil ni Leanback obligatorios, así también se instala en móviles y tabletas -->
+    <!-- Fire TV / Android TV: MainActivity no se abre en nada que no sea una tele. Leanback no es obligatorio porque no todos los Fire TV lo declaran -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
 

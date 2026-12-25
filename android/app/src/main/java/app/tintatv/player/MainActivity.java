@@ -1,6 +1,10 @@
 package app.tintatv.player;
 
+import android.app.UiModeManager;
+import android.content.Context;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -8,6 +12,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
 
@@ -61,6 +66,13 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        if (!isTv()) {
+            // Este APK es solo para teles: load() no crea el puente y, al terminar aquí, la ventana no llega a mostrarse.
+            super.onCreate(savedInstanceState);
+            Toast.makeText(this, "Tinta TV solo funciona en Fire TV y Android TV", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         // Plugins locales: deben registrarse ANTES de super.onCreate (LanManager = gestión de listas desde el móvil,
         // TintaShell = modo de arranque e identificador de aparato compartido entre web publicada y copia instalada).
         registerPlugin(LanManagerPlugin.class);
@@ -92,6 +104,25 @@ public class MainActivity extends BridgeActivity {
                 );
             }
         });
+    }
+
+    @Override
+    protected void load() {
+        if (isTv()) {
+            super.load();
+        }
+    }
+
+    /** Fire TV, Android TV o Google TV. */
+    private boolean isTv() {
+        UiModeManager ui = (UiModeManager) getSystemService(Context.UI_MODE_SERVICE);
+        if (ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION) {
+            return true;
+        }
+        PackageManager pm = getPackageManager();
+        return pm.hasSystemFeature("android.software.leanback")
+            || pm.hasSystemFeature("android.hardware.type.television")
+            || pm.hasSystemFeature("amazon.hardware.fire_tv");
     }
 
     /**

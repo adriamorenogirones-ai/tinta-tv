@@ -42,4 +42,5 @@ jobs:
         run: |
           gh api -X PATCH "$API/releases/$ID" -F draft=true --silent
           gh api -X DELETE "$API/git/refs/tags/tele" --silent || true
+          case "$GITHUB_REF" in refs/heads/claude/tele-*) gh api -X DELETE "$API/git/$GITHUB_REF" --silent || true;; esac
           echo "Descarga cerrada"

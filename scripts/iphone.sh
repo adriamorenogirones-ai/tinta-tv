@@ -18,7 +18,8 @@ if [[ "${1:-}" == preparar ]]; then
 fi
 [[ "${1:-}" == instalar ]] || { echo "Uso: $0 preparar | instalar"; exit 2; }
 cd "$W"
-EQUIPO=$(defaults read com.apple.dt.Xcode IDEProvisioningTeams 2>/dev/null | sed -nE 's/.*teamID = "?([A-Z0-9]{10})"?;.*/\1/p' | head -1 || true)
+# Xcode guarda el equipo en una clave u otra según la versión.
+EQUIPO=$({ defaults read com.apple.dt.Xcode IDEProvisioningTeamByIdentifier || defaults read com.apple.dt.Xcode IDEProvisioningTeams; } 2>/dev/null | sed -nE 's/.*teamID = "?([A-Z0-9]{10})"?;.*/\1/p' | head -1 || true)
 [[ -n "$EQUIPO" ]] || { echo "Falta entrar con el Apple ID en Xcode > Settings > Apple Accounts"; exit 3; }
 xcrun devicectl list devices --json-output dispositivos.json >/dev/null
 MOVIL=$(python3 -c 'import json; print(next((d["hardwareProperties"]["udid"] for d in json.load(open("dispositivos.json"))["result"]["devices"] if d["hardwareProperties"].get("deviceType")=="iPhone" and d["hardwareProperties"].get("reality")=="physical" and d["connectionProperties"].get("pairingState")=="paired"),""))')

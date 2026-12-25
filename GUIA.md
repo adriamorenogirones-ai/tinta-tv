@@ -87,7 +87,7 @@ Reproduce los canales `http` de los proveedores, que Safari bloquea. Se instala 
 4. Instálala con `scripts/iphone.sh preparar` y `~/Library/TintaBuild/iphone/iphone.sh instalar`.
 5. La primera vez, en **Ajustes > General > VPN y gestión de dispositivos**, confía en tu cuenta.
 
-Con una cuenta gratuita, Apple la hace caducar a los **7 días**: se repite el paso 4 y las listas siguen ahí. Al abrir un canal, una película o una serie la pantalla se pone sola en horizontal. Las películas MKV no se ven en el iPhone.
+Con una cuenta gratuita, Apple la hace caducar a los **7 días**: se repite el paso 4 y las listas siguen ahí. También puede renovarla el Mac solo: `iphone.sh renovar`, lanzado varias veces al día por una tarea de macOS, la renueva cuando quedan menos de 3 días, si el Mac está encendido y ve el iPhone. Al abrir un canal, una película o una serie la pantalla se pone sola en horizontal. Las películas MKV no se ven en el iPhone.
 
 ### Opción B: aplicación web
 
